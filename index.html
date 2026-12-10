@@ -634,6 +634,7 @@ function App() {
             onExport={exportData}
             onImport={importData}
             onCancel={() => setPotagerForm(false)}
+            onSelect={(id) => { setCurrentPotager(id); setPlantView(null); setPotagerForm(false); }}
             onAdd={(nom) => {
               const id = Math.random().toString(36).slice(2);
               setPotagers((ps) => [...ps, { id, nom }]);
@@ -1012,7 +1013,7 @@ function SachetForm({ plant, sachets, sachetIndex, onSave, onCancel, onDeleteSac
 }
 
 // ---------- Gestion des potagers ----------
-function PotagerForm({ potagers, cloud, currentPotager, onAdd, onRename, onDelete, onExport, onImport, onCancel }) {
+function PotagerForm({ potagers, cloud, currentPotager, onSelect, onAdd, onRename, onDelete, onExport, onImport, onCancel }) {
   const [nom, setNom] = useState("");
   const [editId, setEditId] = useState(null);
   const [editNom, setEditNom] = useState("");
@@ -1055,9 +1056,12 @@ function PotagerForm({ potagers, cloud, currentPotager, onAdd, onRename, onDelet
             </>
           ) : (
             <>
-              <div className={`flex-1 text-sm font-medium ${p.id === currentPotager ? "text-emerald-700" : "text-emerald-950"}`}>
+              <button
+                onClick={() => onSelect(p.id)}
+                className={`flex-1 text-left text-sm font-medium py-1.5 px-2 rounded-lg active:scale-[0.99] transition ${p.id === currentPotager ? "bg-emerald-100 text-emerald-800" : "text-emerald-950 hover:bg-emerald-50"}`}
+              >
                 {p.id === currentPotager ? "📍 " : ""}{p.nom}
-              </div>
+              </button>
               <button onClick={() => { setEditId(p.id); setEditNom(p.nom); }} className="text-xs px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 active:scale-95 transition">✏️</button>
               <button
                 onClick={() => onDelete(p.id)}
@@ -1070,7 +1074,7 @@ function PotagerForm({ potagers, cloud, currentPotager, onAdd, onRename, onDelet
           )}
         </div>
       ))}
-      <p className="text-xs text-emerald-700/70 mt-3">Le potager sélectionné avec 📍 est celui affiché dans le calendrier.</p>
+      <p className="text-xs text-emerald-700/70 mt-3">Touche le nom d'un potager pour afficher son calendrier et ses plantes (📍 = potager affiché).</p>
 
       {/* Sauvegarde des données */}
       <div className="flex items-center gap-2 mt-4 pt-4 border-t border-emerald-100">
