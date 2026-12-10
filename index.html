@@ -440,17 +440,16 @@ function App() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-lime-50 pb-24">
       <div className="max-w-lg mx-auto px-4 pt-6">
-        <StatusPill cloud={cloud} onClick={() => setPotagerForm(true)} />
         {/* ---------- Calendrier ---------- */}
         {view === "calendrier" && (
           <div>
             <div className="flex items-center justify-between mb-3">
               <button
                 onClick={() => setPotagerForm(true)}
-                className="flex items-center gap-1 text-sm font-medium text-emerald-800 bg-white/70 border border-emerald-200 rounded-full px-3 py-1 shadow-sm active:scale-95 transition"
+                className="flex items-center gap-1.5 text-sm font-medium text-emerald-800 bg-white/70 border border-emerald-200 rounded-full px-3 py-1 shadow-sm active:scale-95 transition"
                 title="Changer de potager"
               >
-                🏡 {current.nom} <span className="text-emerald-500">▾</span>
+                <StatusPill cloud={cloud} /> <PlantIcon nom="Jardin" size={22} /> {current.nom} <span className="text-emerald-500">▾</span>
               </button>
               <button
                 onClick={() => setView("plantes")}
@@ -1107,7 +1106,7 @@ function useOnline() {
   return on;
 }
 
-function StatusPill({ cloud, onClick }) {
+function StatusPill({ cloud }) {
   const online = useOnline();
   const s = !online ? "off" : !cloud.enabled ? "on" : cloud.status;
   const who = cloud.email ? ` (${cloud.email})` : "";
@@ -1124,16 +1123,12 @@ function StatusPill({ cloud, onClick }) {
   };
   const [dot, txt, tip] = M[s] || M.out;
   return (
-    <div className="flex justify-end mb-2">
-      <button
-        onClick={onClick}
-        title={tip}
-        aria-label={`${txt}. ${tip}`}
-        className="flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-white/70 border border-emerald-200 rounded-full px-2.5 py-1 shadow-sm active:scale-95 transition"
-      >
-        <span className={`w-2 h-2 rounded-full ${dot}`} /> {txt}
-      </button>
-    </div>
+    <span
+      role="img"
+      title={tip}
+      aria-label={`${txt}. ${tip}`}
+      className={`inline-block w-2.5 h-2.5 shrink-0 rounded-full ${dot}`}
+    />
   );
 }
 
