@@ -20,20 +20,19 @@
 </div>
 <script>
   // Diagnostic : afficher les erreurs à l'écran
-  window.__errs = [];
   window.onerror = function (msg, src, line) {
     var n = document.getElementById("note");
-    if (n) { n.style.display = "block"; n.innerHTML = "<strong>Erreur JS :</strong> " + msg + " (ligne " + line + ")"; }
+    if (n) { n.style.display = "block"; n.innerHTML = "<strong>Erreur JS :</strong> " + msg + "<br>source : " + (src || "?") + " ligne " + line; }
     return false;
   };
-  // Si unpkg est bloqué, basculer sur jsDelivr
+  // Si unpkg échoue, basculer sur jsDelivr (versions épinglées)
   function fallbackCdn() {
     if (window.React && window.ReactDOM && window.Babel) return;
     var d = document, s;
     var libs = [
-      "https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js",
-      "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js",
-      "https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"
+      "https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js",
+      "https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js",
+      "https://cdn.jsdelivr.net/npm/@babel/standalone@7.24.7/babel.min.js"
     ];
     libs.forEach(function (u) {
       s = d.createElement("script"); s.src = u; s.crossOrigin = "anonymous"; d.head.appendChild(s);
@@ -41,9 +40,9 @@
   }
   setTimeout(fallbackCdn, 3000);
 </script>
-<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
 <script type="text/babel" data-presets="react">
 
 // ---------- Catalogue de plantes ----------
