@@ -347,6 +347,7 @@ function App() {
   const [filter, setFilter] = useState([]);
   const [plantView, setPlantView] = useState(null);
   const [taskForm, setTaskForm] = useState(null); // {mode:'add'} | {mode:'edit', task}
+  const [confirm, setConfirm] = useState(null); // {message, detail, onConfirm}
   const [sachetForm, setSachetForm] = useState(null); // {plantNom, index: number|null}
   const [potagerForm, setPotagerForm] = useState(false);
 
@@ -470,9 +471,9 @@ function App() {
               </button>
               <button
                 onClick={() => setView("plantes")}
-                className="px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-800 text-sm font-medium shadow-sm active:scale-95 transition"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-800 text-sm font-medium shadow-sm active:scale-95 transition"
               >
-                ⚙️ Mes plantes
+                <PlantIcon nom="Blette" size={20} /> Mes plantes
               </button>
             </div>
 
@@ -585,14 +586,24 @@ function App() {
         {/* ---------- Formulaires ---------- */}
         {taskForm && (
           <TaskForm
+            key={taskForm.mode + (taskForm.task?.id || taskForm.task?.date || "")}
             mode={taskForm.mode}
             task={taskForm.task}
             plants={myPlantNames}
             defaultDate={defaultTaskDate}
             onCancel={() => setTaskForm(null)}
             onSave={(t) => { taskForm.mode === "add" ? addTask(t) : updateTask({ ...taskForm.task, ...t }); setTaskForm(null); }}
-            onDelete={(id) => { deleteTask(id); setTaskForm(null); }}
+            onDelete={(id) => {
+              const t = tasks.find((x) => x.id === id);
+              setConfirm({
+                message: "Supprimer cette tâche ?",
+                detail: t ? `${t.plante} · ${t.type} · ${fmtDate(t.date)}` : "",
+                onConfirm: () => { deleteTask(id); setTaskForm(null); },
+              });
+            }}
+            onDuplicate={(v) => setTaskForm({ mode: "add", task: { ...v, date: nextUpcomingDate(v.date) } })}
           />
+
         )}
         {sachetForm && (
           <SachetForm
@@ -661,15 +672,59 @@ function App() {
             onRename={(id, nom) => setPotagers((ps) => ps.map((p) => (p.id === id ? { ...p, nom } : p)))}
             onDelete={(id) => {
               if (potagers.length === 1) return;
-              setPotagers((ps) => ps.filter((p) => p.id !== id));
-              setTasks((ts) => ts.filter((t) => t.potagerId !== id));
-              if (currentPotager === id) setCurrentPotager(potagers.find((p) => p.id !== id).id);
+              const pot = potagers.find((x) => x.id === id);
+              const n = tasks.filter((t) => t.potagerId === id).length;
+              setConfirm({
+                message: `Supprimer le potager « ${pot ? pot.nom : ""} » ?`,
+                detail: (n ? `${n} tâche${n > 1 ? "s seront supprimées" : " sera supprimée"} avec lui. ` : "") + "Cette action est définitive.",
+                onConfirm: () => {
+                  setPotagers((ps) => ps.filter((p) => p.id !== id));
+                  setTasks((ts) => ts.filter((t) => t.potagerId !== id));
+                  if (currentPotager === id) setCurrentPotager(potagers.find((p) => p.id !== id).id);
+                },
+              });
             }}
+          />
+        )}
+        {confirm && (
+          <ConfirmModal
+            message={confirm.message}
+            detail={confirm.detail}
+            onConfirm={() => { confirm.onConfirm(); setConfirm(null); }}
+            onCancel={() => setConfirm(null)}
           />
         )}
       </div>
     </div>
   );
+}
+
+// ---------- Confirmation de suppression ----------
+function ConfirmModal({ message, detail, confirmLabel = "Supprimer", onConfirm, onCancel }) {
+  return (
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-6" onClick={onCancel}>
+      <div role="alertdialog" aria-modal="true" className="bg-white w-full max-w-sm rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h2 className="text-base font-bold text-emerald-900">{message}</h2>
+        {detail && <p className="text-sm text-emerald-800/80 mt-1">{detail}</p>}
+        <div className="flex gap-2 justify-end mt-5">
+          <button onClick={onCancel} className="px-4 py-2 rounded-xl bg-white border border-emerald-200 text-emerald-800 font-medium active:scale-95 transition">Annuler</button>
+          <button onClick={onConfirm} className="px-4 py-2 rounded-xl bg-red-600 text-white font-semibold shadow active:scale-95 transition">{confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Même jour et même mois, dans la première année où la date est à venir (29 février → 28 si besoin)
+function nextUpcomingDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const today = todayISO();
+  for (let yr = y + 1; yr < y + 200; yr++) {
+    const dd = Math.min(d, new Date(yr, m, 0).getDate());
+    const out = `${yr}-${String(m).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+    if (out > today) return out;
+  }
+  return iso;
 }
 
 // ---------- Utilitaires ----------
@@ -782,7 +837,7 @@ function Modal({ title, children, onCancel }) {
 }
 
 // ---------- Formulaire tâche (ajout / modification) ----------
-function TaskForm({ mode, task, plants, defaultDate, onSave, onCancel, onDelete }) {
+function TaskForm({ mode, task, plants, defaultDate, onSave, onCancel, onDelete, onDuplicate }) {
   const [plante, setPlante] = useState(task?.plante || "");
   const [type, setType] = useState(task?.type || "");
   const [statut, setStatut] = useState(task?.statut || "À faire");
@@ -863,6 +918,15 @@ function TaskForm({ mode, task, plants, defaultDate, onSave, onCancel, onDelete 
             title="Supprimer"
           >
             🗑️
+          </button>
+        )}
+        {edit && (
+          <button
+            onClick={() => onDuplicate({ plante, type, statut: "À faire", date, commentaire })}
+            className="h-10 px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-800 active:scale-95 transition"
+            title="Créer la même tâche pour l'année à venir"
+          >
+            📋 Dupliquer
           </button>
         )}
         <div className="flex-1" />
@@ -959,30 +1023,32 @@ function MyPlants({ myPlants, setMyPlants, potagerId, sachetsOf, onBack, onOpenP
       </div>
 
       {/* Liste */}
-      {sorted.map((p) => (
-        <div key={p.nom} className="flex items-center gap-3 bg-white rounded-xl border border-emerald-100 shadow-sm px-3 py-2.5 mb-2">
-          <PlantIcon nom={p.nom} size={36} />
-          <div className="flex-1 min-w-0">
-            <button onClick={() => onOpenPlant(p.nom)} className="font-semibold text-emerald-950 hover:underline text-left">
-              {p.nom}
-            </button>
-            <div className="text-xs text-emerald-700 truncate">
-              {(() => {
-                const list = sachetsOf(p.nom);
-                if (list.length === 0) return "pas de graines";
-                if (list.length === 1) return sachetLabel(list[0]);
-                return `${list.length} sachets de graines`;
-              })()}
+      {sorted.map((p) => {
+        const list = sachetsOf(p.nom);
+        return (
+          <div
+            key={p.nom}
+            role="button"
+            tabIndex={0}
+            onClick={() => onOpenPlant(p.nom)}
+            onKeyDown={(e) => { if (e.key === "Enter") onOpenPlant(p.nom); }}
+            className="flex items-center gap-3 bg-white rounded-xl border border-emerald-100 shadow-sm px-3 py-2.5 mb-2 cursor-pointer active:bg-emerald-50 transition"
+          >
+            <PlantIcon nom={p.nom} size={36} />
+            <div className="flex-1 min-w-0">
+              <div className="font-semibold text-emerald-950">{p.nom}</div>
+              {list.length === 0 ? (
+                <div className="text-xs text-orange-600">Pas de graines</div>
+              ) : (
+                list.map((sa, i) => <div key={i} className="text-xs text-emerald-700 truncate">{sachetLabel(sa)}</div>)
+              )}
             </div>
+            <button onClick={(e) => { e.stopPropagation(); removePlant(p.nom); }} className="text-sm px-2 py-1 rounded-lg bg-red-50 border border-red-200 active:scale-95 transition" title="Retirer">
+              🗑️
+            </button>
           </div>
-          <button onClick={() => openSachet(p.nom)} className="text-sm px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 active:scale-95 transition" title="Ajouter un sachet de graines">
-            🌾
-          </button>
-          <button onClick={() => removePlant(p.nom)} className="text-sm px-2 py-1 rounded-lg bg-red-50 border border-red-200 active:scale-95 transition" title="Retirer">
-            🗑️
-          </button>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -1037,22 +1103,6 @@ function PotagerForm({ potagers, cloud, currentPotager, onSelect, onAdd, onRenam
 
   return (
     <Modal title="🏡 Mes potagers" onCancel={onCancel}>
-      <div className="flex gap-2 mb-4">
-        <input
-          value={nom}
-          onChange={(e) => setNom(e.target.value)}
-          placeholder="Nom du nouveau potager…"
-          className={inputCls + " mb-0"}
-          onKeyDown={(e) => { if (e.key === "Enter" && nom.trim()) onAdd(nom.trim()); }}
-        />
-        <button
-          onClick={() => { if (nom.trim()) { onAdd(nom.trim()); setNom(""); } }}
-          className="px-4 rounded-xl bg-emerald-600 text-white font-semibold active:scale-95 transition whitespace-nowrap"
-        >
-          Ajouter
-        </button>
-      </div>
-
       {potagers.map((p) => (
         <div key={p.id} className="flex items-center gap-2 py-2 border-t border-emerald-50 first:border-t-0">
           {editId === p.id ? (
@@ -1077,7 +1127,7 @@ function PotagerForm({ potagers, cloud, currentPotager, onSelect, onAdd, onRenam
                 onClick={() => onSelect(p.id)}
                 className={`flex-1 text-left text-sm font-medium py-1.5 px-2 rounded-lg active:scale-[0.99] transition ${p.id === currentPotager ? "bg-emerald-100 text-emerald-800" : "text-emerald-950 hover:bg-emerald-50"}`}
               >
-                {p.id === currentPotager ? "📍 " : ""}{p.nom}
+                {p.nom}
               </button>
               <button onClick={() => { setEditId(p.id); setEditNom(p.nom); }} className="text-xs px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 active:scale-95 transition">✏️</button>
               <button
@@ -1091,7 +1141,21 @@ function PotagerForm({ potagers, cloud, currentPotager, onSelect, onAdd, onRenam
           )}
         </div>
       ))}
-      <p className="text-xs text-emerald-700/70 mt-3">Touche le nom d'un potager pour afficher son calendrier et ses plantes (📍 = potager affiché).</p>
+      <div className="flex gap-2 mt-3">
+        <input
+          value={nom}
+          onChange={(e) => setNom(e.target.value)}
+          placeholder="Nom du nouveau potager…"
+          className={inputCls + " mb-0"}
+          onKeyDown={(e) => { if (e.key === "Enter" && nom.trim()) onAdd(nom.trim()); }}
+        />
+        <button
+          onClick={() => { if (nom.trim()) { onAdd(nom.trim()); setNom(""); } }}
+          className="px-4 rounded-xl bg-emerald-600 text-white font-semibold active:scale-95 transition whitespace-nowrap"
+        >
+          Ajouter
+        </button>
+      </div>
 
       {/* Sauvegarde des données */}
       <div className="flex items-center gap-2 mt-4 pt-4 border-t border-emerald-100">
