@@ -1,10 +1,10 @@
 // Service worker du potager : permet l'utilisation hors connexion.
 // Changer le numéro de version force la mise à jour du cache.
-const CACHE = "potager-v1";
+const CACHE = "potager-v2";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE).then(() => c.add("./plantes.webp").catch(() => {}))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(

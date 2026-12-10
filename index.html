@@ -154,6 +154,26 @@ const pdflink = (nom) =>
     ? `https://www.promessedefleurs.com/conseil-plantes-jardin/fichefamille/${FICHES[nom]}/`
     : `https://www.promessedefleurs.com/catalogsearch/result/?q=${encodeURIComponent(nom)}`;
 
+// ---------- Images des plantes (planche unique plantes.webp) ----------
+const slugOf = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const PLANT_SPRITE = {"ail-blanc":0,"aubergine":1,"basilic":2,"capucine":3,"coriandre":4,"fraisier":5,"hortensia":6,"mais":7,"marguerite-sauvage":8,"poivron":9,"raisin-vigne":10,"rhubarbe":11,"rosier":12,"tournesol":13,"betterave":14,"blette":15,"butternut":16,"carotte":17,"celeri":18,"chicoree-pain-de-sucre":19,"chou-cabus":20,"chou-de-bruxelles":21,"chou-de-milan":22,"chou-fleur":24,"chou-kale":25,"chou-rave":26,"concombre":27,"courge":28,"courgette":29,"gazon":30,"jardin":31,"panais":32,"epinard":33,"fenouil":34,"feve":35,"haricots-verts":36,"laitue":37,"mache":38,"navet":39,"oignon":40,"petit-pois":41,"pois-mange-tout":42,"poireau-d-ete":43,"roquette":44,"poireau-d-hiver":45,"fleurs":46,"melon":47,"pommier":48,"pomme-de-terre":49,"potimarron":50,"radis-noir-d-hiver":51,"radis-rouge":52,"tomate":53};
+const SPRITE_COLS = 9, SPRITE_ROWS = 6;
+// Image de la plante ; emoji de secours si elle n'a pas d'image (plante absente de la planche).
+function PlantIcon({ nom, size = 28 }) {
+  const i = PLANT_SPRITE[slugOf(nom)];
+  if (i === undefined) {
+    return <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: size, height: size, fontSize: Math.round(size * 0.8), lineHeight: 1, verticalAlign: "middle" }}>{emojiOf(nom)}</span>;
+  }
+  return (
+    <span aria-hidden="true" style={{
+      display: "inline-block", flexShrink: 0, verticalAlign: "middle", width: size, height: size,
+      backgroundImage: "url(plantes.webp)", backgroundRepeat: "no-repeat",
+      backgroundSize: `${SPRITE_COLS * size}px ${SPRITE_ROWS * size}px`,
+      backgroundPosition: `-${(i % SPRITE_COLS) * size}px -${Math.floor(i / SPRITE_COLS) * size}px`,
+    }} />
+  );
+}
+
 const fmtDate = (iso) => {
   const [y, m, d] = iso.split("-").map(Number);
   return `${String(d).padStart(2, "0")} ${MOIS[m - 1]} ${y}`;
@@ -507,7 +527,7 @@ function App() {
                 rel="noreferrer"
                 className="text-lg font-bold text-emerald-900 hover:underline"
               >
-                {emojiOf(plantView)} {plantView} ↗
+                <PlantIcon nom={plantView} size={20} /> {plantView} ↗
               </a>
             </div>
 
@@ -700,7 +720,7 @@ function TaskRow({ task, today, showDate, onOpen, onToggle }) {
       onClick={onOpen}
       className="flex items-center gap-3 bg-white rounded-xl border border-emerald-100 shadow-sm px-3 py-2.5 mb-2 active:bg-emerald-50 transition cursor-pointer"
     >
-      <span className="text-2xl">{emojiOf(task.plante)}</span>
+      <PlantIcon nom={task.plante} size={30} />
       <div className="flex-1 min-w-0">
         <div className={`font-semibold text-emerald-950 truncate ${done ? "line-through text-emerald-500" : ""}`}>
           {task.plante}
@@ -763,7 +783,7 @@ function TaskForm({ mode, task, plants, defaultDate, onSave, onCancel, onDelete 
     <Modal title={edit ? "Modifier la tâche" : "Nouvelle tâche"} onCancel={onCancel}>
       {edit ? (
         <div className="flex items-center gap-3 bg-emerald-50 rounded-xl p-3 mb-4">
-          <span className="text-3xl">{emojiOf(task.plante)}</span>
+          <PlantIcon nom={task.plante} size={40} />
           <div>
             <a
               href={pdflink(task.plante)}
@@ -914,7 +934,7 @@ function MyPlants({ myPlants, setMyPlants, potagerId, sachetsOf, onBack, onOpenP
                 onClick={() => { addPlant(c.nom); setOpenAdd(false); }}
                 className="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-emerald-50 flex items-center gap-2"
               >
-                <span className="text-lg">{c.emoji}</span> {c.nom}
+                <PlantIcon nom={c.nom} size={26} /> {c.nom}
               </button>
             ))}
           </div>
@@ -924,7 +944,7 @@ function MyPlants({ myPlants, setMyPlants, potagerId, sachetsOf, onBack, onOpenP
       {/* Liste */}
       {sorted.map((p) => (
         <div key={p.nom} className="flex items-center gap-3 bg-white rounded-xl border border-emerald-100 shadow-sm px-3 py-2.5 mb-2">
-          <span className="text-2xl">{emojiOf(p.nom)}</span>
+          <PlantIcon nom={p.nom} size={36} />
           <div className="flex-1 min-w-0">
             <button onClick={() => onOpenPlant(p.nom)} className="font-semibold text-emerald-950 hover:underline text-left">
               {p.nom}
@@ -966,7 +986,7 @@ function SachetForm({ plant, sachets, sachetIndex, onSave, onCancel, onDeleteSac
   return (
     <Modal title={edit ? "🌾 Modifier le sachet" : "🌾 Nouveau sachet de graines"} onCancel={onCancel}>
       <div className="flex items-center gap-3 bg-emerald-50 rounded-xl p-3 mb-4">
-        <span className="text-3xl">{emojiOf(plant.nom)}</span>
+        <PlantIcon nom={plant.nom} size={44} />
         <span className="font-semibold text-emerald-950">{plant.nom}</span>
       </div>
       <Label>Variété (max 50)</Label>
