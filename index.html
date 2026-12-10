@@ -187,8 +187,15 @@ const load = (key, fallback) => {
 const sachetLabel = (s) => (s ? `${s.variete || "—"} · ${s.semencier || "—"} · ${s.annee || "—"}` : "");
 
 // ---------- Synchronisation cloud (optionnelle, Firebase) ----------
-// null = application 100 % locale. Pour activer : coller ici la config Firebase (voir le guide).
-const FIREBASE_CONFIG = null;
+// Configuration Firebase (mettre null pour une application 100 % locale).
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyARuiq4jZ_epJZ5wjPTTjucukHvZmbZnVg",
+  authDomain: "potager-3432c.firebaseapp.com",
+  projectId: "potager-3432c",
+  storageBucket: "potager-3432c.firebasestorage.app",
+  messagingSenderId: "1033087579962",
+  appId: "1:1033087579962:web:6ccd54dbb9ba679ed9c203"
+};
 const FB_URL = "https://www.gstatic.com/firebasejs/10.12.2/";
 const K_UID = "potager-v2-sync-uid", K_EDIT = "potager-v2-edit-at";
 const loadScript = (src) => new Promise((ok, ko) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => ko(new Error("script")); document.head.appendChild(el); });
