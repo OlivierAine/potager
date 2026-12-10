@@ -18,6 +18,29 @@
   enregistrées dans le navigateur de chaque appareil ; utilise les boutons 💾 / 📂 pour
   sauvegarder ou transférer tes données.
 </div>
+<script>
+  // Diagnostic : afficher les erreurs à l'écran
+  window.__errs = [];
+  window.onerror = function (msg, src, line) {
+    var n = document.getElementById("note");
+    if (n) { n.style.display = "block"; n.innerHTML = "<strong>Erreur JS :</strong> " + msg + " (ligne " + line + ")"; }
+    return false;
+  };
+  // Si unpkg est bloqué, basculer sur jsDelivr
+  function fallbackCdn() {
+    if (window.React && window.ReactDOM && window.Babel) return;
+    var d = document, s;
+    var libs = [
+      "https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js",
+      "https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js",
+      "https://cdn.jsdelivr.net/npm/@babel/standalone/babel.min.js"
+    ];
+    libs.forEach(function (u) {
+      s = d.createElement("script"); s.src = u; s.crossOrigin = "anonymous"; d.head.appendChild(s);
+    });
+  }
+  setTimeout(fallbackCdn, 3000);
+</script>
 <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
@@ -844,15 +867,22 @@ function App() {
   const myPlantNames = myPlants.filter((p) => p.potagerId === current.id).map((p) => p.nom).sort((a, b) => a.localeCompare(b, "fr"));
 
   // Export / Import des données (sauvegarde locale en fichier JSON)
+  const [exportJson, setExportJson] = useState(null); // {text, downloaded}
   const exportData = () => {
     const payload = { application: "potager", version: 1, exportedAt: new Date().toISOString(), potagers, currentPotager, myPlants, sachetsMap, tasks };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `potager-sauvegarde-${todayISO()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const text = JSON.stringify(payload, null, 2);
+    let downloaded = false;
+    try {
+      const blob = new Blob([text], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `potager-sauvegarde-${todayISO()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      downloaded = true;
+    } catch {}
+    setExportJson({ text, downloaded });
   };
   const importData = (e) => {
     const file = e.target.files && e.target.files[0];
@@ -1061,6 +1091,30 @@ function App() {
               setSachetForm(null);
             }}
           />
+        )}
+        {exportJson && (
+          <Modal title="💾 Sauvegarde des données" onCancel={() => setExportJson(null)}>
+            <p className="text-sm text-emerald-800 mb-2">
+              {exportJson.downloaded
+                ? "Le fichier de sauvegarde a été téléchargé. Si tu ne le vois pas, copie le texte ci-dessous dans un fichier « sauvegarde.json »."
+                : "Le téléchargement direct n'est pas disponible ici. Sélectionne tout le texte ci-dessous, copie-le, et colle-le dans un fichier « sauvegarde.json » (Notes, iCloud…)."}
+            </p>
+            <textarea
+              readOnly
+              value={exportJson.text}
+              onFocus={(e) => e.target.select()}
+              rows={8}
+              className="w-full border border-emerald-200 rounded-xl p-2 text-xs font-mono bg-emerald-50 mb-2"
+            />
+            <div className="flex justify-end">
+              <button
+                onClick={() => { try { navigator.clipboard.writeText(exportJson.text); alert("Copié !"); } catch { alert("Copie impossible : sélectionne et copie le texte manuellement."); } }}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white font-semibold shadow active:scale-95 transition"
+              >
+                Copier
+              </button>
+            </div>
+          </Modal>
         )}
         {potagerForm && (
           <PotagerForm
