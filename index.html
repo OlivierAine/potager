@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="Potager" />
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon-192.png" />
+<link rel="apple-touch-icon" href="apple-touch-icon.png" />
 <title>Suivi de mon potager</title>
 <style>
   body { margin: 0; font-family: Inter, system-ui, sans-serif; }
@@ -16,13 +19,7 @@
 </head>
 <body>
 <div id="root"></div>
-<div id="note">
-  <strong>Aperçu vide ?</strong> L'aperçu intégré ne peut pas charger les bibliothèques React.
-  Utilise le bouton de téléchargement de ce fichier, puis ouvre-le dans ton navigateur
-  (ou dépose-le sur Netlify) : l'application s'affichera normalement. Les données sont
-  enregistrées dans le navigateur de chaque appareil ; utilise les boutons 💾 / 📂 pour
-  sauvegarder ou transférer tes données.
-</div>
+<div id="note">Chargement de l'application… Le premier lancement nécessite une connexion internet.</div>
 <script>
   // Diagnostic : afficher les erreurs à l'écran
   window.onerror = function (msg, src, line) {
@@ -109,8 +106,10 @@ const CATALOG = [
 ];
 
 const TYPES = ["Semis sous abris", "Semis extérieur", "Repiquage", "Plantation", "Récolte", "Autre"];
-// Types historiques de Permapotes, regroupés
+// Anciens types, regroupés (appliqué aux anciennes sauvegardes)
 const TYPE_MAP = { "Rempotage": "Repiquage", "Germination": "Autre", "Arrosage": "Autre", "Entretien": "Autre", "Taille": "Autre", "Divers": "Autre", "Floraison": "Autre", "Bouturage": "Autre" };
+
+const normType = (t) => (TYPE_MAP[t.type] ? { ...t, type: TYPE_MAP[t.type] } : t);
 
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 const JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
@@ -187,29 +186,110 @@ const load = (key, fallback) => {
 
 const sachetLabel = (s) => (s ? `${s.variete || "—"} · ${s.semencier || "—"} · ${s.annee || "—"}` : "");
 
-// ---------- Tâches importées de Permapotes (2022) ----------
-const PERMAPOOTES = [
-  { date: "2022-02-17", plante: "Laitue", type: "Semis sous abris", commentaire: "3 variétés" },
-  { date: "2022-02-17", plante: "Blette", type: "Semis sous abris", commentaire: "Bettes sunset" },
-  { date: "2022-02-23", plante: "Petit pois", type: "Semis sous abris", commentaire: "4 pois (merveille d'Amérique) par pot (12 pots)" },
-  { date: "2022-02-23", plante: "Betterave", type: "Semis sous abris", commentaire: "Betteraves rouges Nobol dans barquettes pour repiquer" },
-  { date: "2022-02-23", plante: "Navet", type: "Semis sous abris", commentaire: "Navet potager rouge Milano (d'été) en bac à repiquer" },
-  { date: "2022-02-23", plante: "Blette", type: "Semis sous abris", commentaire: "Blettes vertes à couper (blettes épinard) en bac à repiquer" },
-  { date: "2022-02-23", plante: "Épinard", type: "Semis sous abris", commentaire: "Épinards hâtif à grande feuille en bac à repiquer" },
-  { date: "2022-02-26", plante: "Poireau d'hiver", type: "Semis extérieur", commentaire: "Semis en pépinière couverte" },
-  { date: "2022-02-26", plante: "Mâche", type: "Semis extérieur", commentaire: "Semis en pépinière couverte" },
-  { date: "2022-02-26", plante: "Laitue", type: "Semis extérieur", commentaire: "Semis en pépinière couverte" },
-  { date: "2022-02-28", plante: "Chou-rave", type: "Semis sous abris", commentaire: "Semis et repiquage le 21 mars" },
-  { date: "2022-02-28", plante: "Radis rouge", type: "Semis extérieur", commentaire: "De 18 jours au fond du jardin avec les carottes et les petits pois" },
-  { date: "2022-02-28", plante: "Mâche", type: "Semis extérieur", commentaire: "Mâche de Servane (vit), à la volée au fond du potager" },
-  { date: "2022-02-28", plante: "Petit pois", type: "Semis extérieur", commentaire: "Une ligne de merveille d'Amérique au fond du potager" },
-  { date: "2022-02-28", plante: "Laitue", type: "Semis extérieur", commentaire: "À la volée laitue pommée merveille des 4 saisons" },
-  { date: "2022-02-28", plante: "Épinard", type: "Semis extérieur", commentaire: "Hâtif à grande feuille, 2 lignes" },
-  { date: "2022-02-28", plante: "Carotte", type: "Semis extérieur", commentaire: "Carotte hâtive d'Amsterdam" },
-  { date: "2022-03-03", plante: "Pomme de terre", type: "Autre", commentaire: "Germination - variété Allians de chez farms" },
-  { date: "2022-03-03", plante: "Tomate", type: "Semis sous abris", commentaire: "Tomate cerise black cherry, rose quartz multiflora, jaune poire. Tomate cœur de bœuf, saint-pierre, andine cornue" },
-  { date: "2022-03-03", plante: "Chou cabus", type: "Semis sous abris", commentaire: "Chou rave, sous abris avec les tomates" },
-].map((t, i) => ({ id: `pp${i + 1}`, potagerId: "p1", statut: "Terminé", ...t }));
+// ---------- Synchronisation cloud (optionnelle, Firebase) ----------
+// null = application 100 % locale. Pour activer : coller ici la config Firebase (voir le guide).
+const FIREBASE_CONFIG = null;
+const FB_URL = "https://www.gstatic.com/firebasejs/10.12.2/";
+const K_UID = "potager-v2-sync-uid", K_EDIT = "potager-v2-edit-at";
+const loadScript = (src) => new Promise((ok, ko) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => ko(new Error("script")); document.head.appendChild(el); });
+let fbReady = null;
+const getFb = () => fbReady || (fbReady = (async () => {
+  await loadScript(FB_URL + "firebase-app-compat.js");
+  await Promise.all([loadScript(FB_URL + "firebase-auth-compat.js"), loadScript(FB_URL + "firebase-firestore-compat.js")]);
+  const fb = window.firebase;
+  if (!fb.apps.length) fb.initializeApp(FIREBASE_CONFIG);
+  const db = fb.firestore();
+  try { await db.enablePersistence({ synchronizeTabs: true }); } catch (e) {}
+  return { auth: fb.auth(), db };
+})().catch((e) => { fbReady = null; throw e; }));
+const AUTH_ERR = {
+  "auth/invalid-credential": "E-mail ou mot de passe incorrect.", "auth/wrong-password": "E-mail ou mot de passe incorrect.", "auth/user-not-found": "E-mail ou mot de passe incorrect.",
+  "auth/email-already-in-use": "Un compte existe déjà avec cet e-mail.", "auth/weak-password": "Mot de passe trop court (6 caractères minimum).",
+  "auth/invalid-email": "Adresse e-mail invalide.", "auth/network-request-failed": "Pas de connexion internet.",
+  "auth/too-many-requests": "Trop de tentatives, réessaie plus tard.", "permission-denied": "Accès refusé : vérifie les règles Firestore.",
+};
+const authErr = (e) => (e && e.message === "script" ? "Service indisponible : vérifie ta connexion." : AUTH_ERR[e && e.code] || "Erreur : " + ((e && e.message) || "inconnue"));
+const isEmptyData = (d) => d.tasks.length === 0 && d.myPlants.length === 0 && Object.keys(d.sachetsMap).length === 0;
+
+// Un seul document par utilisateur (potagers/{uid}) contenant la même sauvegarde JSON que l'export.
+// Le dernier appareil qui modifie gagne ; les modifications faites hors ligne sont envoyées au retour du réseau.
+function useCloudSync(data, applyRemote) {
+  const [st, setSt] = useState({ status: FIREBASE_CONFIG ? "loading" : "off", email: "", last: null, error: "" });
+  const R = useRef({ ref: null, ready: false, base: null, sent: null, timer: null, unsub: null }).current;
+  const live = useRef(null);
+  live.current = { data, applyRemote };
+  const okState = (s) => ({ ...s, status: "ok", last: new Date(), error: "" });
+
+  const push = (text) => {
+    if (!R.ref) return;
+    const at = Date.now();
+    R.sent = text;
+    localStorage.setItem(K_EDIT, String(at));
+    setSt((s) => ({ ...s, status: "syncing", error: "" }));
+    R.ref.set({ data: text, updatedAt: at }).then(() => setSt(okState)).catch((e) => setSt((s) => ({ ...s, status: "error", error: authErr(e) })));
+  };
+
+  const onSnap = (snap, uid) => {
+    if (snap.metadata.hasPendingWrites) return;
+    const d = live.current.data;
+    const localText = JSON.stringify(d);
+    R.ready = true;
+    const fresh = localStorage.getItem(K_UID) !== uid;
+    localStorage.setItem(K_UID, uid);
+    if (!snap.exists) {
+      if (!isEmptyData(d)) push(localText); else setSt(okState);
+      return;
+    }
+    const remote = snap.data();
+    if (remote.data === localText) { R.sent = localText; setSt(okState); return; }
+    if (fresh && !isEmptyData(d)) {
+      if (!window.confirm("Des données existent déjà dans ton compte.\n\nOK = les récupérer (elles remplacent celles de cet appareil)\nAnnuler = envoyer celles de cet appareil vers le cloud")) { push(localText); return; }
+    } else if (!fresh && Number(localStorage.getItem(K_EDIT) || 0) > (remote.updatedAt || 0)) { push(localText); return; }
+    R.sent = remote.data;
+    localStorage.setItem(K_EDIT, String(remote.updatedAt || Date.now()));
+    try { live.current.applyRemote(JSON.parse(remote.data)); } catch (e) {}
+    setSt(okState);
+  };
+
+  useEffect(() => {
+    if (!FIREBASE_CONFIG) return;
+    let dead = false;
+    getFb().then(({ auth, db }) => {
+      if (dead) return;
+      auth.onAuthStateChanged((u) => {
+        if (R.unsub) { R.unsub(); R.unsub = null; }
+        R.ready = false; R.ref = null;
+        if (!u) { setSt({ status: "out", email: "", last: null, error: "" }); return; }
+        setSt({ status: "syncing", email: u.email || "", last: null, error: "" });
+        R.ref = db.collection("potagers").doc(u.uid);
+        R.unsub = R.ref.onSnapshot((snap) => onSnap(snap, u.uid), (e) => setSt((s) => ({ ...s, status: "error", error: authErr(e) })));
+      });
+    }).catch(() => setSt({ status: "offline", email: "", last: null, error: "" }));
+    return () => { dead = true; };
+  }, []);
+
+  useEffect(() => {
+    const text = JSON.stringify(data);
+    if (R.base === null) { R.base = text; return; }
+    if (text === R.base) return;
+    R.base = text;
+    if (text === R.sent) return;
+    localStorage.setItem(K_EDIT, String(Date.now()));
+    if (!R.ready) return;
+    clearTimeout(R.timer);
+    R.timer = setTimeout(() => push(text), 1000);
+  }, [data.potagers, data.myPlants, data.sachetsMap, data.tasks]);
+
+  const act = async (fn) => fn((await getFb()).auth);
+  return {
+    enabled: !!FIREBASE_CONFIG, ...st,
+    signIn: (e, p) => act((a) => a.signInWithEmailAndPassword(e, p)),
+    signUp: (e, p) => act((a) => a.createUserWithEmailAndPassword(e, p)),
+    reset: (e) => act((a) => a.sendPasswordResetEmail(e)),
+    signOut: () => act((a) => a.signOut()),
+  };
+}
+
 
 // ---------- Composant principal ----------
 function App() {
@@ -223,26 +303,15 @@ function App() {
   // séparément, par clé « potagerId|nom » : ils survivent à une suppression
   // puis ré-ajout de la plante dans le même potager.
   const [myPlants, setMyPlants] = useState(() =>
-    load("potager-v2-plants", [
-      { potagerId: "p1", nom: "Laitue" },
-      { potagerId: "p1", nom: "Tomate" },
-      { potagerId: "p1", nom: "Radis rouge" },
-    ])
+    load("potager-v2-plants", [])
   );
   const [sachetsMap, setSachetsMap] = useState(() =>
-    load("potager-v2-sachets", {
-      "p1|Tomate": [{ variete: "Rose de Berne", semencier: "Promesse de fleurs", annee: "2025" }],
-      "p1|Radis rouge": [{ variete: "Rond écarlate", semencier: "Promesse de fleurs", annee: "2025" }],
-    })
+    load("potager-v2-sachets", {})
   );
 
   // Tâches, rattachées à un potager
   const [tasks, setTasks] = useState(() =>
-    load("potager-v2-tasks", [
-      { id: "t1", potagerId: "p1", plante: "Tomate", type: "Semis sous abris", date: "2026-03-15", statut: "Terminé", commentaire: "" },
-      { id: "t2", potagerId: "p1", plante: "Radis rouge", type: "Semis extérieur", date: "2026-04-05", statut: "Terminé", commentaire: "1ère ligne" },
-      { id: "t3", potagerId: "p1", plante: "Laitue", type: "Repiquage", date: todayISO(), statut: "À faire", commentaire: "" },
-    ])
+    load("potager-v2-tasks", []).map(normType)
   );
 
   const [view, setView] = useState("calendrier"); // calendrier | plantes | plante
@@ -260,605 +329,15 @@ function App() {
   useEffect(() => localStorage.setItem("potager-v2-sachets", JSON.stringify(sachetsMap)), [sachetsMap]);
   const sachetsOf = (nom) => sachetsMap[`${current.id}|${nom}`] || [];
 
-  // Import unique des tâches Permapotes 2022
-  useEffect(() => {
-    if (localStorage.getItem("potager-v2-pp-imported")) return;
-    setTasks((ts) => (ts.some((t) => t.id === "pp1") ? ts : [...ts, ...PERMAPOOTES]));
-    const plantes = ["Laitue", "Blette", "Petit pois", "Betterave", "Navet", "Épinard", "Poireau d'hiver", "Mâche", "Chou-rave", "Radis rouge", "Carotte", "Pomme de terre", "Tomate", "Chou cabus"];
-    setMyPlants((ps) => [...ps, ...plantes.filter((n) => !ps.some((p) => p.potagerId === "p1" && p.nom === n)).map((nom) => ({ potagerId: "p1", nom }))]);
-    localStorage.setItem("potager-v2-pp-imported", "1");
-  }, []);
-
-  // Import lot 2 : Permapotes 2022-2027 ([date, plante, type, commentaire, àFaire?])
-  const IMPORT2 = [
-    ["2022-03-12", "Petit pois", "Plantation", "Repiquer les petits pois (10 pots)"],
-    ["2022-03-13", "Épinard", "Plantation", "Repiquer épinard au potager"],
-    ["2022-03-13", "Blette", "Plantation", "Repiquer certaines blettes (2 rangs)"],
-    ["2022-03-13", "Laitue", "Plantation", "Merveille des 4 saisons - repiquer quelques laitues entre les fraises"],
-    ["2022-03-14", "Gazon", "Divers", "Semis de gazon, sport et un peu ombre"],
-    ["2022-03-21", "Laitue", "Plantation", "Merveille des 4 saisons - repiquage 3 rangs de laitue"],
-    ["2022-03-22", "Navet", "Semis extérieur", "Milano - 2 rangées"],
-    ["2022-03-22", "Carotte", "Semis extérieur", "Hâtive d'Amsterdam - 1 rangée avec des radis"],
-    ["2022-03-22", "Panais", "Semis extérieur", "Demi long de Normandie - 1 rangée avec des radis"],
-    ["2022-03-28", "Gazon", "Germination", "Germination de la moitié du gazon"],
-    ["2022-04-03", "Courgette", "Semis sous abris", "Gold rush - 6"],
-    ["2022-04-03", "Courge", "Semis sous abris", "Siam, musquée futsu black, musquée de Provence et spaghetti"],
-    ["2022-04-03", "Laitue", "Plantation", "Merveille 4 saisons"],
-    ["2022-04-03", "Betterave", "Plantation", "Repiquée"],
-    ["2022-04-03", "Pomme de terre", "Plantation", "3 variétés - plantées sous compost"],
-    ["2022-04-03", "Blette", "Plantation", "Repiquées"],
-    ["2022-04-18", "Tomate", "Plantation", "Repiquées en extérieur : 3 plants sur 6 de chaque variété"],
-    ["2022-04-18", "Blette", "Plantation", "Repiquées dans le potager"],
-    ["2022-04-18", "Courgette", "Semis sous abris", "Golden - semis à nouveau comme les semis intérieur sous serre n'ont pas levé (excès d'humidité ?)"],
-    ["2022-04-18", "Courge", "Semis sous abris", "Semis intérieur comme les précédents n'ont pas levé (sauf les courges spaghetti)"],
-    ["2025-05-14", "Tomate", "Divers", "Accrochage des tomates, retrait des gourmands, enlèvement des pucerons. Certains plants ont déjà des ébauches de fleur"],
-    ["2025-05-14", "Chou Kale", "Récolte", "Derniers choux palmiers récoltés pour laisser la lumière aux tomates"],
-    ["2025-05-14", "Radis rouge", "Récolte", "Grosse botte de radis. Il y a encore de quoi faire 3 ou 4 grosses bottes"],
-    ["2025-05-14", "Oignon", "Récolte", "Récolte des 2 premiers oignons jaunes. Le bulbe n'est pas encore formé"],
-    ["2025-05-15", "Blette", "Récolte", "Dernières récoltes de blettes de l'année dernière pour laisser la lumière aux tomates"],
-    ["2025-05-15", "Laitue", "Récolte", "Une ou deux laitues par jour. Pas encore montées en graine. Celles semées début février sont à maturité"],
-    ["2025-05-15", "Chicorée pain de sucre", "Récolte", "Dernières chicorées de l'année dernière, montées en graine début mai. Pour laisser la place aux tomates"],
-    ["2025-05-25", "Jardin", "Taille", "Taille des vignes : 2 feuilles au dessus des grappes, tailles des bourgeons anticipés et des rameaux sans grappes. https://m.youtube.com/watch?v=yOC4iAf4LjE"],
-    ["2025-05-31", "Concombre", "Semis sous abris", "2e batch ? 15 graines dans pots individuels"],
-    ["2025-06-09", "Chou Kale", "Plantation", "1 chou frisé"],
-    ["2025-06-09", "Poireau d'été", "Plantation", "Plantation à l'endroit définitif. 60 poireaux d'été (2 rangs), 60 poireaux d'hiver (2 rangs), plantés avec Prosper. Au milieu 30 poireaux d'hiver restants. Il aurait fallu laisser les poireaux seuls sur leur rangée"],
-    ["2025-06-09", "Poireau d'hiver", "Plantation", "Poireaux d'hiver de Liège. Il aurait fallu les planter seuls et non avec des choux de Bruxelles"],
-    ["2025-06-09", "Chou de Bruxelles", "Plantation", "Ferme nos pilifs. 6 choux de Bruxelles (et un chou frisé). 1 aubergine, 1 poivron et 1 piment"],
-    ["2025-06-15", "Courgette", "Semis sous abris", "Jaune goldrush cycle en terre - 2e batch. 3 graines dans 3 pots de 9cm"],
-    ["2025-06-15", "Chou Kale", "Semis sous abris", "Westlandse winter, graines de cycle en terre. Semis en barquette sous abris. Après repiquage de 9 plants, tous morts rabougris"],
-    ["2025-06-15", "Chicorée pain de sucre", "Semis sous abris", "En barquette"],
-    ["2025-06-15", "Laitue", "Semis sous abris", "4 saisons et rouge grenobloise. Pour récolter au retour de vacances. Semis intérieur avec chicorée pain de sucre et choux kale, en barquette"],
-    ["2025-06-15", "Fenouil", "Récolte", "Premiers fenouils mais pas très gros et les autres commencent déjà à monter"],
-    ["2025-06-19", "Courgette", "Récolte", "Première courgette"],
-    ["2025-06-21", "Jardin", "Arrosage", "Arrosage avec eau de la ville, 1h30, 1,5 m3 sur 30 m2. Première arrosage en début de semaine pendant 40min. Plus d'eau dans les réserves d'eau de pluie"],
-    ["2025-06-22", "Concombre", "Plantation", "8 plants de concombre plantés"],
-    ["2025-06-23", "Butternut", "Semis sous abris", "6 graines restantes de courge butternut"],
-    ["2025-06-28", "Laitue", "Rempotage", "Rempoter : 10 choux kales + 5 laitues, 15 chicorées pain de sucre, 15 laitues merveille des 4 saisons, 15 laitues batavia rouge grenobloise"],
-    ["2025-06-28", "Courgette", "Plantation", "3 courgettes jaune goldrush au milieu des choux rouges qui commencent à pommer. Pour courgettes en arrière saison"],
-    ["2025-06-28", "Chicorée pain de sucre", "Rempotage", "15 chicorées pain de sucre repiquées"],
-    ["2025-07-05", "Laitue", "Plantation", "Plantation de 30 laitues et 12 chicorées pain de sucre"],
-    ["2025-07-05", "Chou de Milan", "Plantation", "Choux pour l'hiver : 4 choux de Milan, 2 choux cabus, 2 choux romanesco. Ferme nos pilifs"],
-    ["2025-07-05", "Chicorée pain de sucre", "Plantation", "12 chicorées pain de sucre plantées entre les tomates bonbon de Gembloux"],
-    ["2025-07-05", "Butternut", "Plantation", "Honeynut - 4 courges plantées"],
-    ["2025-07-07", "Tomate", "Récolte", "1ères récoltes : noir de Crimée puis rose multiflora. Tomates nombreuses et bien formées, sauf bonbon de Gembloux (peu productive, buissonnante : à ne pas refaire). Une dizaine en une semaine. Premières figues"],
-    ["2025-07-12", "Concombre", "Récolte", "2-3 petits concombres par semaine, décevants : pieds trop à l'ombre et compost descendu (galerie de souris ?). L'an prochain revoir la plantation des plantes grimpantes"],
-    ["2025-07-12", "Concombre", "Plantation", "5 concombres restants, trop à l'ombre donc pas sûr de la réussite"],
-    ["2025-07-13", "Jardin", "Récolte", "2-4 grosses figues par jour entre le 13 et le 25 juillet. Une centaine sur l'arbre"],
-    ["2025-07-20", "Mâche", "Semis extérieur", "Mâche de Comines"],
-    ["2025-07-20", "Laitue", "Semis extérieur", "4 saisons et pommée lilloise"],
-    ["2025-07-20", "Fenouil", "Semis extérieur", "Zefa fino"],
-    ["2025-07-20", "Chou Kale", "Semis extérieur", "Westlandse winter"],
-    ["2025-07-20", "Chou chinois (Pak Choï)", "Semis extérieur", "Granaat"],
-    ["2025-08-18", "Mâche", "Semis sous abris", "Une barquette de mâche de Comines"],
-    ["2025-08-18", "Épinard", "Semis sous abris", "Une barquette d'épinard hâtif à grande feuilles avec un peu de laitue lilloise"],
-    ["2025-08-18", "Laitue", "Semis sous abris", "3 lignes de laitues lilloise dans barquette"],
-    ["2025-08-24", "Poireau d'été", "Rempotage", "Repiquer poireaux été et hiver (une ligne de chaque) à la place des courgettes. J'aurais dû laisser les poireaux seuls (sans choux de Bruxelles au milieu)"],
-    ["2025-08-24", "Jardin", "Entretien", "Ajout de 6 brouettes de compost sur la planche de droite au fond avec poireaux pour remonter la hauteur"],
-    ["2025-08-25", "Mâche", "Plantation", "4 lignes de mâche à droite au fond à côté des poireaux, espacées de 10cm en tout sens. Toute la mâche semée en extérieur"],
-    ["2025-08-25", "Laitue", "Plantation", "20 laitues entre les plants de tomates effeuillés. 4 saisons et lilloise. Semées en extérieur, à voir si elles ne montent pas en graine"],
-    ["2025-08-31", "Épinard", "Plantation", "Épinards semés sous abris à replanter à gauche au fond"],
-    ["2025-09-06", "Laitue", "Plantation", "2 lignes repiquées à gauche à côté de la mâche, avec laitues semées sous abris"],
-    ["2025-09-06", "Mâche", "Plantation", "2e plantation de mâche avec la mâche semée sous abris au retour de vacances. Planche de 4 lignes à côté de deux lignes de laitues"],
-    ["2025-09-13", "Chou Kale", "Plantation", "Les choux frisés semés en pépinière ?", 1],
-    ["2025-11-10", "Tomate", "Récolte", "Récolte de plusieurs kg de tomates encore rouges sur les plants pour des sauces tomate. Les plants ont particulièrement résisté cette année sans maladie"],
-    ["2026-02-03", "Pois mange-tout", "Semis sous abris", "15x6=90 pots de 5 graines. Moitié du sachet de 200g de pois mange-tout d'Aveve. Semés avec Prosper"],
-    ["2026-02-04", "Laitue", "Semis sous abris", "Dans une petite barquette"],
-    ["2026-02-04", "Poireau d'été", "Semis sous abris", "Dans un pot haut. Graines de Corentin"],
-    ["2026-02-07", "Oignon", "Plantation", "1kg de bulbilles : droite droite et gauche milieu. Tout juste assez pour deux planches très remplies (10cm d'écart)"],
-    ["2026-02-08", "Épinard", "Semis sous abris", "104 alvéoles de 3 graines d'épinard"],
-    ["2026-02-21", "Pois mange-tout", "Plantation", "Plantation des pois mange-tout, très mauvaise germination : 20%. 2e moitié de la boîte semée sur les 7m de plantation pour compléter"],
-    ["2026-02-22", "Épinard", "Plantation", "Plantation épinard dont la moitié seulement avait germé. Complété en semant les graines directement"],
-    ["2026-02-22", "Laitue", "Semis sous abris", "Batavia rouge grenobloise, pommée lilloise, reine de mai, merveille des 4 saisons, à couper feuille de chêne rouge. Dans un bac"],
-    ["2026-02-24", "Jardin", "Plantation", "Plantation 20 fraisiers Mara des bois, après plantation 5 fraisiers…"],
-    ["2026-02-27", "Tomate", "Semis sous abris", "Tigrella bicolore, andine cornue, noire de Crimée, cœur de bœuf, black cherry, rose quartz, saint pierre, green doctor (Prosper et Constant). Et poivrons yolo wonder offerts par Corentin. Barquette avec 9 lignes (une par variété)"],
-    ["2026-02-27", "Chou Kale", "Plantation", "Repiquage des choux frisés qui étaient en pépinière depuis l'automne"],
-    ["2026-02-28", "Betterave", "Semis sous abris", "Dans plaque alvéolée, sauf une rangée pour blette"],
-    ["2026-02-28", "Blette", "Semis sous abris", "En plaque alvéolée avec les betteraves, une rangée avec deux glomérules par alvéole"],
-    ["2026-03-07", "Laitue", "Rempotage", "30 lilloise, 30 feuille de chêne rouge, 10 grenobloise rouge, 5 reine de mai"],
-    ["2026-03-07", "Blette", "Rempotage", "8 pots avec les alvéoles. Les betteraves ont filé car mises à la lumière un jour trop tard"],
-    ["2026-03-07", "Jardin", "Entretien", "Paillage de 2 planches, entre les choux kale, sur les rhubarbes, la planche fraisier et la planche courges. Déracinage de ronces et d'orties"],
-    ["2026-03-08", "Betterave", "Plantation", "Plantation de l'ensemble des betteraves en alvéoles qui avaient un peu filé. Potager de droite au fond. Plantation avec Colombe"],
-    ["2026-03-14", "Laitue", "Plantation", "65 plantés : 46 à droite au milieu, 11 à gauche avec les pois mange-tout et radis, 6 dans le potager d'Ignace, 2 dans celui de Constant (plantées par Colombe). 9 prêtes à planter chez Prosper et Constant"],
-    ["2026-03-14", "Blette", "Rempotage", "Certaines blettes étaient plusieurs par pot ; en dédoublant, 16 pots de blettes"],
-    ["2026-03-20", "Tomate", "Rempotage", "3h de repiquage : 7 bacs de 15 tomates (dont 8 poivrons, 4 plants pour Ignace et Prosper, 3 pour Constant). 22 tigrella, 7 green doctor, 10 andine, 15 rose, 15 Crimée, 15 cœur de bœuf, 15 black cherry environ"],
-    ["2026-03-29", "Courgette", "Semis sous abris", "2 pots de 4 graines de courgette jaune, mis au-dessus de la cheminée. Rien germé au 8 avril, à relancer au soleil ou avec bouillotte"],
-    ["2026-03-29", "Potimarron", "Semis sous abris", "Potiron Marina di Chioggia, un pot avec 4 graines, semés avec Colombe. Rien germé au 8 avril, à relancer"],
-    ["2026-03-29", "Laitue", "Semis extérieur", "Pommée lilloise et feuille de chêne rouge. Potager de gauche, après le potager de Constant. Les feuilles rouges plus proches du bord"],
-    ["2026-03-29", "Poireau d'été", "Plantation", "Repiquage des poireaux en pépinière à côté du potager de Constant"],
-    ["2026-04-03", "Tomate", "Arrosage", "1/2 litre avec un peu d'urine par bac de 15 pots de tomates/poivrons/blettes. Les tomates ne grandissent pas très bien, certains plans jaunissent"],
-    ["2026-04-07", "Blette", "Plantation", "15 blettes plantées dans le potager de droite, à gauche à côté des pois mange-tout, une ligne"],
-    ["2026-04-09", "Tomate", "Arrosage", "1/2 litre par bac de 15 pots (tomates et poivrons), avec 15% d'urine. Déjà donné 10 plants aux parents de Charles et aux rouleaux"],
-    ["2026-04-09", "Concombre", "Semis sous abris", "36 graines en bac, avec mini serre à côté de la fenêtre"],
-    ["2026-04-09", "Courgette", "Semis sous abris", "2e essai. 2 graines, il faut en racheter : paquet Colruyt, 3 graines de courgette tigrée ajoutées, reste 9 graines. Aucune graine germée"],
-    ["2026-04-09", "Butternut", "Semis sous abris", "x25 pour la châtaigneraie (42 graines) et 6 graines de longue de Nice. 4-5 jours avec bouillotte pour assurer la germination"],
-    ["2026-04-09", "Potimarron", "Semis sous abris", "x25 pour la châtaigneraie (45 graines) + fin de paquet ronde de Paris et atlantique giant. 2 bacs au soleil sous miniserre, bouillotte les 4-5 premières nuits"],
-    ["2026-04-16", "Courgette", "Semis sous abris", "5 courgettes rayées. Deux premières tentatives échouées (graines pourries), sans doute moins arroser. Les courgettes étaient au bord du bac, moins de chaleur"],
-    ["2026-04-16", "Concombre", "Rempotage", "22 concombres repiqués en pots de 7cm"],
-    ["2026-04-16", "Butternut", "Rempotage", "33 butternut en pots 9cm pour la châtaigneraie ; 2 longues de Nice et 4 pâtissons rempotées en pots jetables pour le jardin"],
-    ["2026-04-16", "Potimarron", "Rempotage", "37 potimarrons et 2 potirons Paris repiqués en pot de 9cm"],
-    ["2026-04-18", "Tomate", "Plantation", "15 tigrella + 2 andines cornues à droite milieu, 13 noires de Crimée à droite au fond (avec betteraves). 4+4+3 plants pour Ignace, Prosper et Constant. Reste les tomates cerise à planter. Températures 5 min / 13-18 max, pas de gelée"],
-    ["2026-04-20", "Laitue", "Plantation", "52 laitues : 12 à droite au milieu, 5 à droite à gauche, 13 à gauche gauche, 22 à gauche droite (à la place de la pépinière)"],
-    ["2026-04-20", "Tomate", "Plantation", "À droite droite (avec oignons) : 12 multiflora et 12 black cherry. À gauche milieu (avec oignons) : 10 cœur de bœuf et 2 andines"],
-    ["2026-04-22", "Jardin", "Arrosage", "Arrosage du potager avant deux semaines d'absence. Pas de pluie prévue"],
-    ["2026-04-22", "Concombre", "Plantation", "24 concombres : 10 à gauche gauche, 14 à droite gauche. Au stade cotylédons, mais pas de gelées prévues et départ en vacances 10 jours"],
-    ["2026-05-07", "Butternut", "Plantation", "34 butternut et 26 potimarron = 60 plantés à la châtaigneraie avec Thibaud"],
-    ["2026-05-07", "Épinard", "Récolte", "2e récolte"],
-    ["2026-05-07", "Radis rouge", "Récolte", "Une botte, il reste de quoi ramasser 5-6 bottes"],
-    ["2026-05-07", "Potimarron", "Plantation", "", 1],
-    ["2026-05-09", "Jardin", "Rempotage", "Rempoter les poivrons, 7 sur 9"],
-    ["2026-05-10", "Concombre", "Semis sous abris", "15 graines en pots de 7cm. Les concombres plantés mi-avril n'ont pas bien pris (trop froid, ombre des pois/radis/blettes/choux). Plantation en juin après la récolte des mange-tout"],
-    ["2026-05-14", "Potimarron", "Plantation", "4 plants de potimarron plantés devant chez Jeanne. Une brouette de compost grossier ajoutée"],
-    ["2026-05-14", "Courgette", "Plantation", "4 courgettes plantées et un pot mis dehors. À gauche au fond. Mettre les poivrons au même endroit ?"],
-    ["2026-05-21", "Tomate", "Plantation", "Plantation de 9 poivrons à gauche au fond. Le compost était sans doute trop frais, certains plants brûlés, comme les courgettes au même endroit"],
-    ["2026-05-24", "Potimarron", "Plantation", "10 potimarrons/butternut plantés avec le fils de Lorraine et Alexis. Devant chez Jeanne à côté des fraises, 3 potager de droite tout devant, 3 potager de gauche tout au fond, 2 à la place de l'oranger du Mexique mort"],
-    ["2026-05-30", "Chou Kale", "Récolte", "Les choux kale montent en fleur et gênent les blettes. Il faut les récolter"],
-    ["2026-06-05", "Laitue", "Récolte", "Beaucoup de récolte de laitues. Elles commencent déjà à monter en graine"],
-    ["2026-06-12", "Laitue", "Récolte", "Toutes les salades pommées sont récoltées, les feuilles de chêne ont pris toute la place. Les laitues restantes montent en graine"],
-    ["2026-06-12", "Haricots verts", "Semis extérieur", "Semer haricot à la place des pois mange-tout à gauche gauche"],
-    ["2026-06-12", "Blette", "Récolte", "Première récolte de nouvelles blettes, pour faire de la lumière pour les concombres"],
-    ["2026-06-12", "Concombre", "Plantation", "Planter les concombres à la place des pois mange-tout à droite gauche. Racines un peu chignonnées. Certains plants d'il y a un mois ont végété"],
-    ["2026-06-17", "Courgette", "Récolte", "Première courgette récoltée"],
-    ["2026-06-20", "Jardin", "Plantation", "4 poivrons déplacés pour éviter l'ombre des courgettes. En espérant qu'ils survivent à la transplantation"],
-    ["2026-06-20", "Poireau d'été", "Plantation", "À leur endroit définitif : à gauche gauche, de part et d'autre du grillage où devraient pousser les haricots"],
-    ["2026-07-05", "Laitue", "Plantation", "2 choux de Milan, 1 chou cabus, 3 céleri, 1 fenouil, 3 salades achetés à la ferme Nos Pilifs. Plus de choux de Bruxelles, choux ravagés par les chenilles. Test pour les laitues sachant qu'on part 4 semaines"],
-    ["2026-07-11", "Tomate", "Récolte", "", 1],
-    ["2026-07-12", "Jardin", "Entretien", "Arrosage 2h en jet d'eau"],
-    ["2026-07-15", "Jardin", "Entretien", "Arrosage : 3h en jet d'eau"],
-    ["2026-07-25", "Concombre", "Récolte", "", 1],
-    ["2026-08-16", "Mâche", "Semis sous abris", "2 barquettes et demie, et une demi-barquette de laitue feuille de chêne rouge à couper. Semis peu réussi (pas assez humide, mâche met 10 jours à lever). 20 pousses max"],
-    ["2026-08-16", "Épinard", "Semis sous abris", "1 barquette d'épinard. Le 14 septembre toujours en barquette, déjà montée en graine, plus de place donc pas planté. La prochaine fois, semer en pépinière dehors au retour de vacances"],
-    ["2026-08-17", "Laitue", "Floraison", "Récolte de graines de laitue feuille de chêne rouge de Constant"],
-    ["2026-08-22", "Jardin", "Récolte", "Récolter tomates, courgettes, concombres, haricots verts, mirabelles et raisin pendant une semaine du 16 au 23 août"],
-    ["2026-08-23", "Potimarron", "Récolte", "Premier potimarron récolté à la châtaigneraie. Butternut encore en train de mûrir. Entre 50 et 100 courges en première estimation"],
-    ["2026-08-23", "Chou Kale", "Plantation", "12 choux frisés, 6 choux-fleurs pépinière Boitfort, 12 laitues 4 saisons, 6 laitues lillo. Semis radis"],
-    ["2026-08-23", "Jardin", "Entretien", "Ajout 5L d'urine"],
-    ["2026-08-23", "Mâche", "Semis sous abris", "Un bac supplémentaire de mâche avec laitue merveille d'hiver"],
-    ["2026-08-29", "Laitue", "Plantation", "Environ 50 laitues plantées à droite au milieu. Feuille de chêne rouge"],
-    ["2026-08-29", "Mâche", "Semis extérieur", "Semis extérieur de mâche achetée au Brico car le semis du 17 août n'a pas fonctionné. Sachet complet semé"],
-    ["2026-08-31", "Jardin", "Plantation", "6 chicorées pain de sucre et 6 scaroles achetées au marché Fuérisonplaats (Steenokkerzeel), ainsi que 50 poireaux. Très bon marché avec 2 vendeurs de plants"],
-    ["2026-09-04", "Poireau d'hiver", "Plantation", "Planter les 50 poireaux d'hiver achetés au marché. 10-15cm d'écart, 25cm entre les 3 rangs. Vont-ils avoir le temps de grossir ?"],
-    ["2026-09-13", "Mâche", "Plantation", "Mâche plantée entre les poireaux et la laitue d'hiver dans le potager des enfants. Reste la mâche semée dehors à planter plus tard"],
-    ["2026-09-25", "Mâche", "Plantation", "2e fournée de mâche semée en pépinière à mettre à la place des betteraves rouges", 1],
-    ["2026-10-03", "Butternut", "Récolte", "Récolte des courges (20 ?) et de la fin des concombres (15 petits)"],
-    ["2026-11-14", "Laitue", "Récolte", "", 1],
-    ["2026-11-28", "Laitue", "Récolte", "", 1],
-    ["2026-12-05", "Mâche", "Récolte", "", 1],
-  ];
-  useEffect(() => {
-    if (localStorage.getItem("potager-v2-pp2-imported")) return;
-    const newTasks = IMPORT2.map(([date, plante, type, commentaire, afaire], i) => ({
-      id: `pk${i + 1}`, potagerId: "p1", plante, type, date,
-      statut: afaire ? "À faire" : "Terminé", commentaire,
-    }));
-    setTasks((ts) => (ts.some((t) => t.id === "pk1") ? ts : [...ts, ...newTasks]));
-    setMyPlants((ps) => {
-      const names = [...new Set(IMPORT2.map((r) => r[1]))];
-      const missing = names.filter((n) => !ps.some((p) => p.potagerId === "p1" && p.nom === n));
-      return [...ps, ...missing.map((nom) => ({ potagerId: "p1", nom }))];
-    });
-    localStorage.setItem("potager-v2-pp2-imported", "1");
-  }, []);
-
-  // Import lot 3 : Permapotes avril 2022 - mars 2024
-  const IMPORT3 = [
-    ["2022-04-23", "Épinard", "Récolte", ""],
-    ["2022-05-01", "Haricots verts", "Semis sous abris", "Ecoflora, rouge - 18 godets"],
-    ["2022-05-01", "Capucine", "Semis sous abris", "15 graines"],
-    ["2022-05-07", "Épinard", "Récolte", ""],
-    ["2022-05-07", "Jardin", "Divers", "4 m3 de compost livré"],
-    ["2022-05-08", "Tomate", "Plantation", "Repiquage tomates x10"],
-    ["2022-05-08", "Courge", "Plantation", "Repiquage courge x6"],
-    ["2022-05-08", "Laitue", "Plantation", "Repiquage laitues semées en extérieur"],
-    ["2022-05-08", "Radis rouge", "Semis extérieur", "Une ligne de radis dans le compost"],
-    ["2022-05-08", "Mâche", "Plantation", "Repiquer mâche semée en pépinière extérieur"],
-    ["2022-05-08", "Jardin", "Arrosage", "3h"],
-    ["2022-05-13", "Courgette", "Plantation", "Repiquage courgettes"],
-    ["2022-05-14", "Haricots verts", "Plantation", "Repiquage haricots verts"],
-    ["2022-05-15", "Rhubarbe", "Plantation", "Rhubarbes données par mon cousin jésuite"],
-    ["2022-08-15", "Épinard", "Semis extérieur", "Hâtif à grande feuille - à la place des pommes de terre"],
-    ["2022-08-15", "Laitue", "Semis extérieur", "Merveille des 4 saisons - à la place des tomates"],
-    ["2022-08-15", "Radis rouge", "Semis extérieur", ""],
-    ["2022-08-15", "Navet", "Semis extérieur", "Jaune boule d'or"],
-    ["2022-08-15", "Mâche", "Semis extérieur", "Vit"],
-    ["2022-08-15", "Pomme de terre", "Récolte", ""],
-    ["2022-09-03", "Poireau d'hiver", "Plantation", "Ecoflora et semis d'hiver"],
-    ["2022-09-03", "Chou-fleur", "Plantation", "Ecoflora"],
-    ["2022-10-09", "Ail blanc", "Plantation", "Ail bio Espagne farmz"],
-    ["2022-10-30", "Ail blanc", "Plantation", ""],
-    ["2023-02-05", "Petit pois", "Semis sous abris", "Pois à rames Serpette verte de Malines (Mechelse Krombek) - 46 pots de 4 petits pois"],
-    ["2023-02-06", "Poireau d'hiver", "Semis sous abris", "Jaune gros du Poitou - 1 pot"],
-    ["2023-02-11", "Pomme de terre", "Germination", "Charlotte"],
-    ["2023-02-19", "Laitue", "Semis sous abris", "Reine de mai et merveille des 4 saisons - en bac"],
-    ["2023-02-19", "Petit pois", "Semis sous abris", "Petit pois nains - semis intérieur avant de repiquer au potager"],
-    ["2023-02-19", "Navet", "Semis sous abris", "Hâtif - 40 alvéoles"],
-    ["2023-02-19", "Blette", "Semis sous abris", "Sunset - 50 graines en bac"],
-    ["2023-02-19", "Fève", "Semis extérieur", "Semé dans la planche avec salade au milieu du potager de droite"],
-    ["2023-02-19", "Épinard", "Semis sous abris", "Géant hâtif - en plaque alvéolée"],
-    ["2023-02-19", "Oignon", "Plantation", "150 oignons près des pommiers -> ça n'avait pas marché (trop d'ombre)"],
-    ["2023-02-19", "Carotte", "Semis extérieur", "Hâtive Amsterdam - germination lente, puis ombre des oignons et tomates : seulement quelques toutes petites carottes"],
-    ["2023-02-25", "Petit pois", "Plantation", "1,5m à rame - replanter les petits pois à côté des pommiers"],
-    ["2023-02-26", "Épinard", "Semis sous abris", "Hâtif à grandes feuilles - en terrine"],
-    ["2023-02-26", "Chou-rave", "Semis sous abris", "Weber blanc - en terrine"],
-    ["2023-02-26", "Tomate", "Semis sous abris", "Tigrella bicolore, noire de Crimée, black cherry, jaune poire - en terrine"],
-    ["2023-02-26", "Betterave", "Semis sous abris", "Nobol - en terrine (germination pas top)"],
-    ["2023-03-05", "Épinard", "Semis sous abris", "F1 palco - date péremption 2020"],
-    ["2023-03-06", "Épinard", "Semis sous abris", "Hâtive géant - graines trempées dans l'eau"],
-    ["2023-03-11", "Fève", "Semis extérieur", "Deux lignes dans la planche 1, à côté d'une ligne de petit pois"],
-    ["2023-03-11", "Coriandre", "Semis sous abris", "Graines de Servane, 5 ronds de graines, en jardinière"],
-    ["2023-03-11", "Basilic", "Semis sous abris", "Basilic et autres plantes aromatiques - en jardinière"],
-    ["2023-03-11", "Radis rouge", "Semis extérieur", "Radis long"],
-    ["2023-03-11", "Pomme de terre", "Plantation", "Deux variétés du farms - deux rangs au milieu de la planche 3"],
-    ["2023-03-11", "Laitue", "Rempotage", "Repiquage dans pots individuels de 30 laitues et de navets"],
-    ["2023-03-11", "Petit pois", "Plantation", "Merveille d'Amérique - petits pois nains, plantés avec les pommes de terre et les fèves, venant de semis"],
-    ["2023-03-16", "Laitue", "Plantation", "30 salades avec Prosper"],
-    ["2023-03-18", "Épinard", "Plantation", ""],
-    ["2023-03-18", "Laitue", "Rempotage", "Repiquage de 30 salades, 30 blettes"],
-    ["2023-03-26", "Marguerite sauvage", "Semis sous abris", ""],
-    ["2023-03-30", "Blette", "Plantation", "24 plants avec des salades entre les plants"],
-    ["2023-03-30", "Chou-rave", "Plantation", ""],
-    ["2023-03-30", "Navet", "Semis extérieur", "Semis intérieurs ratés, donc semis extérieurs"],
-    ["2023-03-30", "Betterave", "Plantation", ""],
-    ["2023-03-30", "Betterave", "Semis extérieur", "Betteraves ratées donc semis extérieur"],
-    ["2023-03-30", "Tomate", "Rempotage", "18 tigrella, 20 black, 7 Crimée, 18 jaunes"],
-    ["2023-03-30", "Radis rouge", "Semis extérieur", "Une ligne"],
-    ["2023-03-30", "Courgette", "Semis sous abris", "Verte noire maraîchère - 10 pots 9x9cm avec 2 graines. Raté"],
-    ["2023-03-30", "Butternut", "Semis sous abris", "4 godets de 9x9cm. Raté"],
-    ["2023-03-30", "Potimarron", "Semis sous abris", "8 godets 9x9cm. Raté"],
-    ["2023-04-02", "Fenouil", "Semis sous abris", "Central Park (max 2024)"],
-    ["2023-04-02", "Rhubarbe", "Plantation", "Victoria - 5 pieds achetés en 2e main. 11 rhubarbes au total"],
-    ["2023-04-09", "Courgette", "Semis sous abris", "Courgette, potimarron et butternut comme ceux semés la semaine d'avant n'ont pas levé : terreau trop humide ? Pas levé non plus : manque de chaleur ou trop humide ?"],
-    ["2023-04-18", "Courgette", "Semis sous abris", "Semis potimarron, courgette, butternut 3e tentative. Moins d'eau et avec une mini serre"],
-    ["2023-04-21", "Jardin", "Divers", "Ajout d'une planche de culture (numéro 3) avec du fumier de cheval"],
-    ["2023-04-23", "Poireau d'hiver", "Plantation", "4 rangées en pépinière"],
-    ["2023-04-23", "Blette", "Plantation", "12 blettes restantes, + 6 laitues"],
-    ["2023-04-27", "Tomate", "Plantation", "Jaune tout à droite avec oignons, tigrella au milieu à droite avec les laitues. Reste black cherry et noire de Crimée"],
-    ["2023-04-28", "Tomate", "Plantation", "Black cherry et noire de Crimée - les black cherry étaient plus petites"],
-    ["2023-05-04", "Courgette", "Semis sous abris", "Graines de courgettes F1 offertes par papa et pâtisson qui périment fin 2023"],
-    ["2023-05-04", "Épinard", "Récolte", ""],
-    ["2023-05-04", "Laitue", "Récolte", "Salades de 2022"],
-    ["2023-05-04", "Radis rouge", "Récolte", "Radis entre les salades"],
-    ["2023-05-04", "Poireau d'hiver", "Récolte", ""],
-    ["2023-05-04", "Aubergine", "Plantation", "2 plants achetés en même temps que les rhubarbes"],
-    ["2023-05-04", "Poivron", "Plantation", "1 plant"],
-    ["2023-05-04", "Betterave", "Plantation", "Repiquage des betteraves extérieures"],
-    ["2023-05-05", "Haricots verts", "Semis extérieur", "Longs - périmés fin 2022"],
-    ["2023-05-05", "Maïs", "Plantation", "10 plants de maïs des voisines du dessus"],
-    ["2023-05-05", "Potimarron", "Plantation", "8 potimarrons plantés"],
-    ["2023-05-07", "Tournesol", "Semis sous abris", "Géant - venant des voisines"],
-    ["2023-05-10", "Courgette", "Rempotage", "Repiquage des courgettes"],
-    ["2023-05-18", "Courgette", "Plantation", "Courgettes enfin levées le 8 mai. 8 courgettes plantées"],
-    ["2023-05-18", "Épinard", "Récolte", "3e et dernier panier d'épinard récolté"],
-    ["2023-05-18", "Laitue", "Récolte", "Début de la récolte des salades"],
-    ["2023-05-19", "Courge", "Plantation", "Semis spontanés dans le jardin (butternut ?), repiqués dans le nouveau bac en face du studio"],
-    ["2023-06-15", "Chou-rave", "Récolte", "Pas sûr de la date"],
-    ["2023-06-17", "Poireau d'été", "Plantation", "Repiquage des poireaux de la pépinière"],
-    ["2023-06-29", "Tomate", "Divers", "Paillage"],
-    ["2023-07-09", "Haricots verts", "Semis extérieur", ""],
-    ["2023-07-09", "Laitue", "Semis extérieur", "4 saisons - en pépinière"],
-    ["2023-07-09", "Mâche", "Semis extérieur", "En pépinière (avant de partir en vacances)"],
-    ["2023-07-09", "Radis rouge", "Semis extérieur", "2 lignes"],
-    ["2023-07-09", "Carotte", "Semis extérieur", "Une ligne"],
-    ["2023-08-07", "Courgette", "Récolte", ""],
-    ["2023-08-09", "Chicorée pain de sucre", "Semis sous abris", "Chicorée frisée (endive) pain de sucre - en barquette"],
-    ["2023-08-09", "Épinard", "Semis sous abris", "Géant d'hiver"],
-    ["2023-08-09", "Mâche", "Semis sous abris", "De Hollande - en terrine"],
-    ["2023-08-13", "Poireau d'hiver", "Plantation", "50, achetées à Vannes"],
-    ["2023-08-13", "Mâche", "Plantation", "Repiquage des mâches"],
-    ["2023-09-16", "Chicorée pain de sucre", "Plantation", "8 chicorées pain de sucre achetées chez Ecoflora"],
-    ["2023-09-16", "Chou chinois (Pak Choï)", "Plantation", "4 choux chinois (Pe-tsaï) et 4 pak choï achetés chez Ecoflora"],
-    ["2023-09-16", "Laitue", "Plantation", "6 laitues frisées rouges achetées chez Ecoflora"],
-    ["2023-10-01", "Potimarron", "Récolte", ""],
-    ["2023-10-01", "Ail blanc", "Plantation", "Déjà planté à l'automne"],
-    ["2023-10-07", "Oignon", "Plantation", "Radar - 160 oignons (4 rangées de 40) sur la planche du milieu du potager de droite. Reste 100 oignons à planter"],
-    ["2023-10-09", "Tomate", "Récolte", "Récolte des dernières tomates"],
-    ["2023-10-09", "Mâche", "Récolte", ""],
-    ["2023-10-13", "Oignon", "Plantation", "Radar - 3 lignes avec les poireaux, jardin de droite, planche de gauche"],
-    ["2023-10-13", "Ail blanc", "Plantation", "Du Colruyt - 50 aulx dans le potager de gauche ; peut-être de l'ail rose, à voir si ça passe l'hiver"],
-    ["2023-11-26", "Jardin", "Divers", "Agrandir le potager : +1m devant le jardin de droite"],
-    ["2024-02-03", "Poireau d'été", "Semis sous abris", "Jaune poitou - fin du paquet. Avec Prosper"],
-    ["2024-02-03", "Pois mange-tout", "Semis sous abris", "Pois à rames mangetout à cosses jaunes Saint Désirat - 5x32 graines en pots avec Prosper et Ignace"],
-    ["2024-02-03", "Laitue", "Semis sous abris", "Merveille des 4 saisons et Reine de Mai - une trentaine de graines dans deux petits pots. Avec Prosper et Ignace"],
-    ["2024-02-17", "Épinard", "Semis sous abris", "Hâtive à grande feuille - 104 alvéoles avec 3 graines par alvéole"],
-    ["2024-02-17", "Laitue", "Semis sous abris", "Merveille des 4 saisons et Reine de Mai - en barquette"],
-    ["2024-02-17", "Chou-rave", "Semis sous abris", "Azur Star - en barquette"],
-    ["2024-02-17", "Blette", "Semis sous abris", "Jaune - fin du paquet, 25 graines en barquette"],
-    ["2024-02-17", "Rosier", "Taille", "Taille des 8 rosiers, également taille des framboisiers remontants"],
-    ["2024-02-17", "Pois mange-tout", "Plantation", "Bonnes récoltes en plusieurs fois"],
-    ["2024-03-04", "Betterave", "Semis sous abris", "Chioggia - 5 lignes dans la barquette avec les tomates"],
-    ["2024-03-04", "Laitue", "Semis sous abris", "Reine de mai et merveille des 4 saisons - 1 ligne chacune dans la barquette tomate, les autres laitues pourrissent à la base"],
-    ["2024-03-04", "Navet", "Semis sous abris", "Hâtif - dans la barquette avec laitues et bettes"],
-    ["2024-03-04", "Épinard", "Semis sous abris", ""],
-    ["2024-03-04", "Chou-rave", "Rempotage", "25 choux-raves repiqués"],
-    ["2024-03-04", "Carotte", "Semis extérieur", "Hâtive de Milan - 3 rangs entre les oignons et avec radis"],
-    ["2024-03-04", "Raisin (vigne)", "Taille", "Tailler les 7 vignes"],
-    ["2024-03-04", "Hortensia", "Taille", "Hortensias et houx. Fait mais trop tard, il vaut mieux faire cela mi-février"],
-    ["2024-03-04", "Radis rouge", "Semis extérieur", "Radis ronds - avec les carottes"],
-    ["2024-03-04", "Tomate", "Semis sous abris", "1 Boule de Touraine, 2 suspension rose, 3 Moutlhery améliorée, 4 cœur de pigeon jaune, 5 amateur's dream, 6 noire de Crimée, 7 Miel du Mexique, 8 Tigrella bicolore, 9 jaune poire. Germination le 11 mars après 2 bouillottes le 10 mars"],
-    ["2024-03-09", "Laitue", "Rempotage", "Repiquer laitues de terrine en pots individuels : 22 merveille des 4 saisons et 15 reine de mai"],
-    ["2024-03-09", "Chou de Milan", "Plantation", "F1 - 8 plants achetés chez Aveve, en alternance avec les laitues. 5 plants mangés par les limaces ; il faudra repiquer dans un plus gros pot avant de planter"],
-    ["2024-03-09", "Fraisier", "Plantation", "Planter 5 fraisiers, il en reste dans les jardinières"],
-    ["2024-03-09", "Laitue", "Plantation", "RdM et 4 saisons - 14 laitues (sur 17) plantées à côté des pois et des choux de Milan"],
-    ["2024-03-09", "Épinard", "Plantation", "Hâtive - 2 lignes replantées grâce aux alvéoles, une ligne semée. 3 graines par alvéole et mauvais taux de germination"],
-    ["2024-03-15", "Chou-rave", "Semis sous abris", "Un godet avec 2e semis, le premier jaunit et est rabougris"],
-    ["2024-03-15", "Betterave", "Semis sous abris", "Un godet 2e semis"],
-    ["2024-03-16", "Blette", "Rempotage", "Jaune - 16 blettes repiquées en pot de 7cm"],
-    ["2024-03-16", "Rhubarbe", "Plantation", "Transplanter des rhubarbes à côté du figuier -> pas cette année. 5 rhubarbes sur 10 ont survécu au fond du jardin (lumière et limaces)"],
-  ];
-  useEffect(() => {
-    if (localStorage.getItem("potager-v2-pp3-imported")) return;
-    const newTasks3 = IMPORT3.map(([date, plante, type, commentaire], i) => ({
-      id: `pm${i + 1}`, potagerId: "p1", plante, type, date, statut: "Terminé", commentaire,
-    }));
-    setTasks((ts) => (ts.some((t) => t.id === "pm1") ? ts : [...ts, ...newTasks3]));
-    setMyPlants((ps) => {
-      const names = [...new Set(IMPORT3.map((r) => r[1]))];
-      const missing = names.filter((n) => !ps.some((p) => p.potagerId === "p1" && p.nom === n));
-      return [...ps, ...missing.map((nom) => ({ potagerId: "p1", nom }))];
-    });
-    localStorage.setItem("potager-v2-pp3-imported", "1");
-  }, []);
-
-  // Import lot 4 : Permapotes mars 2024 - mai 2025
-  const IMPORT4 = [
-    ["2024-03-16", "Petit pois", "Plantation", "Pois à rames mechelse krombek - une ligne devant les orangers du Mexique"],
-    ["2024-03-17", "Pommier", "Taille", "Tailler les pommiers en espalier"],
-    ["2024-03-24", "Laitue", "Plantation", "RdM et 4 saisons - 45 laitues plantées dans le fond à droite"],
-    ["2024-03-24", "Betterave", "Rempotage", "11 pots de 4 betteraves repiqués, mis dans le jardin car plus de place derrière la fenêtre"],
-    ["2024-03-24", "Laitue", "Rempotage", "29 laitues repiquées dans un pot, mises dans le jardin (mini serre) car plus de place derrière la fenêtre"],
-    ["2024-03-24", "Tomate", "Rempotage", "En pot de 7cm près de la fenêtre : 1 boule de Touraine, 2 suspension rose, 2 Moulthery amélioré, 2 cœur de pigeon jaune, 1 amateur's dream, 24 tigrella bicolore, 16 noire de Crimée, 15 miel du Mexique, 15 jaune poire"],
-    ["2024-03-24", "Fleurs", "Plantation", "Devant sur la droite du chemin. Fleurs semées l'année dernière, restées un an en pot. 5 pots"],
-    ["2024-03-30", "Gazon", "Semis extérieur", "Semer herbe dans le jardin : mélange pour prairie Aveve"],
-    ["2024-03-30", "Basilic", "Semis sous abris", "Une petite barquette"],
-    ["2024-03-30", "Concombre", "Semis sous abris", "Picolinos et vert long maraîcher : 10 picoline, 12 vert long maraîcher. En bac avec mini serre sur la cheminée"],
-    ["2024-03-30", "Courgette", "Semis sous abris", "Jaune gold rush - 8 dans mini serre à l'intérieur"],
-    ["2024-03-30", "Potimarron", "Semis sous abris", "5 dans bac"],
-    ["2024-03-30", "Chou chinois (Pak Choï)", "Semis sous abris", "Une petite barquette"],
-    ["2024-03-30", "Butternut", "Semis sous abris", "Musquée du Berry - 16 en bac avec les autres cucurbitacées"],
-    ["2024-03-30", "Blette", "Plantation", "Jaune - 16 blettes alternées avec des laitues tout à gauche"],
-    ["2024-03-30", "Laitue", "Plantation", "Planter 29 laitues (entre les blettes et en remplaçant celles mangées par les limaces"],
-    ["2024-03-31", "Jardin", "Semis extérieur", "Semis extérieur des fins de sachets : à gauche entre les laitues mâche, panais, navet ; à droite à côté des choux pain de sucre, poireau, bettes, fenouil, laitue à couper ; à droite à côté des poireaux basilic ; dans le jardin fleurs (de papa et sachets découvertes)"],
-    ["2024-04-01", "Navet", "Semis extérieur", "Une ligne derrière les betteraves. Trop cachés et serrés, ils n'ont pas grossi et n'ont donné que des feuilles"],
-    ["2024-04-01", "Radis rouge", "Semis extérieur", "Une ligne à la place des poireaux d'hiver entre les oignons"],
-    ["2024-04-01", "Betterave", "Plantation", "Deux rangs au fond à gauche"],
-    ["2024-04-01", "Chou-rave", "Plantation", "16 plants pas très beaux repiqués avec de la roquette entre"],
-    ["2024-04-08", "Potimarron", "Rempotage", "7/12 mini-concombres, 6/10 concombres maraîchers, 6/8 courgettes jaunes, 5/16 courges du Berry, 3/5 potimarron repiqués"],
-    ["2024-04-08", "Butternut", "Semis sous abris", "20 graines de butternut de farm dans une barquette"],
-    ["2024-04-08", "Laitue", "Plantation", "Quelques laitues plantées avec les rhubarbes"],
-    ["2024-04-08", "Tomate", "Arrosage", "Arrosage des plants de tomates"],
-    ["2024-04-22", "Poireau d'été", "Plantation", "Jaune poitou - 70 poireaux plantés en pépinière espacés de 4cm"],
-    ["2024-04-23", "Courgette", "Plantation", "6 courgettes plantées à droite droite. Toutes mangées par les limaces ; il aurait fallu les laisser pousser une semaine de plus en pot"],
-    ["2024-04-23", "Tomate", "Plantation", "15 jaune poire à gauche au fond, 11 miel du Mexique à gauche gauche, 11 noire de Crimée à gauche droite. Reste les tigrella et tomates de Nicolas à planter"],
-    ["2024-04-23", "Chou chinois (Pak Choï)", "Plantation", "30 choux chinois en ligne à droite au fond"],
-    ["2024-04-25", "Potimarron", "Plantation", "3 potimarrons à droite droite, 7 courges du Berry à droite et devant"],
-    ["2024-04-25", "Concombre", "Plantation", "7 concombres vert long maraîcher à droite au fond, 7 concombres nain à côté des pois mangetout"],
-    ["2024-04-25", "Butternut", "Plantation", "Butternut devant le studio étudiante, avec les rhubarbes et à l'avant du potager"],
-    ["2024-04-25", "Tomate", "Plantation", "Tigrella + Nicolas : 14 tigrella droite milieu. Nicolas, droite gauche en partant du fond : 2;2;3;3;4;4;5"],
-    ["2024-05-11", "Courgette", "Semis sous abris", "Semer le reste des courgettes, courges, concombres, le maïs et laitues. Pour les autres années, semer courgettes et concombres avec un mois d'écart pour espacer les récoltes"],
-    ["2024-05-12", "Tomate", "Divers", "Planter les 54 tuteurs en bambou : 14 tomates poires jaunes, 10 noire de Crimée, 9 Mexique, 16 tigrella, 5 Nicolas"],
-    ["2024-05-18", "Laitue", "Plantation", "Plantation des dernières salades. Semis de nouvelles salades 4 saisons"],
-    ["2024-05-19", "Épinard", "Récolte", "Récolte épinard montés en graine. Espacement ok pour ceux repiqués, ils ont vite dépassé les plants de tomate"],
-    ["2024-05-20", "Courgette", "Rempotage", "5 courgettes, 5 courges, 5 concombres"],
-    ["2024-05-20", "Laitue", "Semis extérieur", "Feuille de chêne à couper, semée à côté des poireaux d'été. Et aussi une ligne de radis"],
-    ["2024-05-29", "Laitue", "Rempotage", "15 laitues 4 saisons"],
-    ["2024-05-31", "Courgette", "Plantation", "4 plants de courgettes, attention aux attaques de limaces. Chasse aux limaces les 3 premiers soirs et elles ont survécu"],
-    ["2024-06-02", "Laitue", "Semis sous abris", "4 saisons - un godet de laitues 4 saisons"],
-    ["2024-06-04", "Laitue", "Plantation", "12 laitues plantées entre les tomates, et 7 derniers concombres. Aussi planté le blé de Prosper. Reste une courge et 3 laitues à planter"],
-    ["2024-06-12", "Pois mange-tout", "Récolte", "Au moins 6e récolte avec une ligne de 3m de pois mange-tout"],
-    ["2024-06-15", "Poireau d'été", "Plantation", "Repiquage des poireaux"],
-    ["2024-06-15", "Laitue", "Plantation", "Repiquage des laitues en pépinière (une dizaine) - seront-elles prêtes avant les vacances ?"],
-    ["2024-06-15", "Pois mange-tout", "Récolte", "Dernière récolte des pois mange-tout (un petit panier plein). Pour laisser de la lumière aux concombres et aux choux"],
-    ["2024-06-15", "Laitue", "Récolte", "Récolte des 4 dernières laitues de la planche au fond à droite (une trentaine). Il reste 4-5 laitues des premiers semis"],
-    ["2024-06-22", "Chicorée pain de sucre", "Semis extérieur", ""],
-    ["2024-06-22", "Laitue", "Semis extérieur", "4 saisons"],
-    ["2024-06-22", "Laitue", "Plantation", "Reine de mai - 10 laitues restantes en pépinière, repiquées avec Ignace et Prosper"],
-    ["2024-06-22", "Radis rouge", "Semis extérieur", "1 rang de radis"],
-    ["2024-06-22", "Chou-rave", "Récolte", "Violet - 1 chou-rave de la taille d'une pomme, très bon cru"],
-    ["2024-06-22", "Chou chinois (Pak Choï)", "Semis sous abris", "En pépinière près de l'olivier après avoir planté les 10 laitues restantes. Semé avec laitue 4 saisons et chicorée pain de sucre"],
-    ["2024-06-23", "Ail blanc", "Récolte", "Ail blanc et rose. Tout petit car avec l'humidité l'ail a eu la rouille et n'a pas pu grandir"],
-    ["2024-06-24", "Butternut", "Plantation", "Repiquer la dernière courge"],
-    ["2024-06-24", "Laitue", "Plantation", "4 saisons - 15 dernières laitues 4 saisons sous les tomates cerise miel du Mexique à gauche gauche. Pas un vrai succès à cause du manque de lumière"],
-    ["2024-06-29", "Jardin", "Divers", "Paillage du potager avec la tonte d'herbe"],
-    ["2024-06-30", "Chou Kale", "Plantation", "3 choux kale, 1 chou frisé, 1 chou-fleur, 1 chou romanesco, 1 chou brocoli, 1 chou de Milan, 1 chou cabus (+3 basiliques) achetés à la ferme Nos Pilifs"],
-    ["2024-07-07", "Chou Kale", "Récolte", "Récolte de deux choux cabus"],
-    ["2024-07-08", "Courgette", "Récolte", "Récolte des deux premières courgettes"],
-    ["2024-07-08", "Courgette", "Récolte", ""],
-    ["2024-07-14", "Tomate", "Récolte", ""],
-    ["2024-07-21", "Chou chinois (Pak Choï)", "Plantation", "Repiquage des choux chinois, en dessous de la vigne et à gauche (milieu et droite) et à droite (gauche). Malheureusement dégomés par les poules"],
-    ["2024-07-21", "Chicorée pain de sucre", "Plantation", "Repiquer les chicorées semées en pépinière : une dizaine sous la vigne. Prêtes au printemps suivant (donc à planter plus tôt pour les avoir en automne)"],
-    ["2024-07-27", "Laitue", "Plantation", "Quelques laitues 4 saisons de la pépinière repiquées là où il y avait des trous"],
-    ["2024-07-27", "Mâche", "Semis extérieur", "De Cambrai - en pépinière. N'a pas marché faute de suivi"],
-    ["2024-08-21", "Mâche", "Semis sous abris", "+ quelques chicorées pain de sucre"],
-    ["2024-08-25", "Épinard", "Semis extérieur", "Hiver Eskimo riese et hâtif à grandes feuilles, semis jusqu'à 2024. En pépinières 2 et 4. N'a pas fonctionné"],
-    ["2024-08-25", "Mâche", "Semis extérieur", "Verte de Cambrai - en pépinière 1 (les poules ont labouré le semis précédent). On aurait pu en faire plus"],
-    ["2024-08-25", "Radis noir (d'hiver)", "Semis extérieur", "Noir gros rond d'hiver - en pépinière 3. À la fin de l'hiver ils avaient peu grandi, donc trop tard"],
-    ["2024-08-31", "Laitue", "Plantation", "Iceberg et Apia - 6+6 en mini motte de la ferme Nos Pilifs. Elles n'ont pas survécu au froid, trop tard pour planter ces laitues"],
-    ["2024-08-31", "Chou de Bruxelles", "Plantation", "8 choux de Bruxelles et 9 choux palmiers en mini mottes Nos Pilif. Les choux de Bruxelles montés en fleur au printemps, les choux palmiers récoltés au printemps et 3 jusqu'à l'été suivant. C'est trop tard pour ces plantations"],
-    ["2024-09-01", "Tomate", "Récolte", "Plus de 300 tomates tigrella. Très grandes récoltes de mi-août à fin septembre"],
-    ["2024-09-01", "Épinard", "Plantation", "Hâtif à grande feuille (les géants d'hiver n'ont pas germé). Depuis la pépinière, repiquage vers le jardin à gauche planche du milieu (stade cotylédons), espacés de 10-15cm. Pas fonctionné"],
-    ["2024-09-01", "Radis noir (d'hiver)", "Plantation", "Repiquer deux rangs de radis noirs à gauche dans la planche du milieu (stade cotylédons)"],
-    ["2024-09-02", "Laitue", "Semis extérieur", "Lilloise - petite barquette, semis un peu tard. À voir si ça fonctionne"],
-    ["2024-09-08", "Chicorée pain de sucre", "Plantation", "2 lignes à droite du potager de droite à la place des courgettes (plus que 3 plants pas encore arrachés). Récolte en mars-avril"],
-    ["2024-09-14", "Mâche", "Plantation", "Repiquer la mâche (de terrine) : 2 lignes"],
-    ["2024-09-14", "Laitue", "Plantation", "Lilloise - une dizaine"],
-    ["2024-09-21", "Mâche", "Plantation", "De Cambrai - de la pépinière vers l'emplacement des épinards qui n'avaient pas grandi (3 lignes)"],
-    ["2024-10-05", "Oignon", "Plantation", "Shakespeare - 750g de bulbilles Semailles (225 bulbilles) à droite droite entre la mâche, à droite gauche deux rangs entre les aulx, à gauche milieu trois rangs sur demi-partie d'un côté du grillage. Bulbilles très petites par rapport à l'année dernière"],
-    ["2024-10-05", "Ail blanc", "Plantation", "Thermidrome - 5 aulx à droite gauche devant : 3 lignes séparées par les oignons"],
-    ["2024-10-05", "Jardin", "Plantation", "Thym : 3 plants sous la vigne mais plus au bord pour avoir du soleil. Aussi 50 bulbes de narcisse"],
-    ["2024-10-05", "Tomate", "Récolte", "Un gros panier de tomates (malgré le mildiou). Beaucoup effeuillé mi-septembre pour freiner le mildiou, les tomates (notamment tigrella) continuent à mûrir. Aussi dernière courgette"],
-    ["2024-10-05", "Butternut", "Récolte", "21 courges du Berry, 4 potimarrons. Reste au potager : au moins 5 butternut, 3 énormes courges (musquée de Provence ?), 5 courges de Siam dont une dans le pommier du voisin et une dans le jardin du voisin"],
-    ["2024-10-19", "Tomate", "Récolte", "Dernières tomates (une vingtaine). Puis arrachage des pieds et retrait des bambous"],
-    ["2024-11-16", "Chicorée pain de sucre", "Germination", "Chicons - aller chercher les chicons : 2 fois. Si les chicons sont serrés ils produisent moins et moisissent plus vite"],
-    ["2024-11-24", "Jardin", "Divers", "Ajout de compost dans le potager (au moins une dizaine de brouettes) et tonte d'herbe du voisin"],
-    ["2024-12-01", "Jardin", "Plantation", "Châtaigneraie : 5 châtaigniers Marigoule, 5 noyers (3 Franquette, 1 Lara, 1 Meylanaise), 4 cognassiers (2 du Portugal, 1 champion, 1 Vranja), 7 noisetiers"],
-    ["2024-12-01", "Fleurs", "Plantation", "Bulbes de crocus : 100 violets, 50 jaunes, 50 blancs -> de Ecoflora, qui peuvent se naturaliser"],
-    ["2025-02-02", "Poireau d'été", "Semis sous abris", "Gros long d'été - gros pot avec une graine tous les centimètres, comme l'année précédente. À faire blanchir dès le début"],
-    ["2025-02-02", "Jardin", "Taille", "Taille de la vigne et des hortensias. Reste à tailler : rosiers, pommiers, poiriers, orangers du Mexique..."],
-    ["2025-02-02", "Poireau d'hiver", "Semis sous abris", "De Liège - semé en grand pot en même temps que les poireaux d'été. À voir si pas semé trop tôt"],
-    ["2025-02-02", "Laitue", "Semis sous abris", "Batavia rouge grenobloise, pommée lilloise, reine de Mai - 3 variétés dans un petit bac de semis. Échelonner toutes les 3 semaines"],
-    ["2025-02-02", "Pois mange-tout", "Semis sous abris", "Pois à rames mangetout Heraut - 47 pots de 5 graines (tout le sachet) avec Prosper et Ignace. 1L/15 pots pour arroser, 2h pour tout semer. Terreau universel Brico"],
-    ["2025-02-09", "Jardin", "Taille", "Oranger du Mexique : taille de régénération. Cotoneaster : taille de régénération. https://www.jardipartage.fr/quand-tailler-un-oranger-du-mexique/ Ajout de planches au fond du potager droit. Broyat dans le potager"],
-    ["2025-02-16", "Épinard", "Semis sous abris", "En alvéoles, 3 par alvéole. 8x13=104"],
-    ["2025-02-20", "Pois mange-tout", "Plantation", "47 pots de 4-5 pois repiqués au fond du potager droit et gauche"],
-    ["2025-02-20", "Laitue", "Semis sous abris", "Grenobloise, lilloise, reine de mai, 4 saisons - petite barquette avec 2 rangées de 4 variétés"],
-    ["2025-02-20", "Laitue", "Rempotage", "15 rouge grenobloise, 15 lilloise, 15 reine de mai, repiquées en pots 6x6. Elles avaient limite filé mais ok"],
-    ["2025-02-22", "Blette", "Semis sous abris", "Orange sunset - 24 glomérules en petite barquette"],
-    ["2025-02-22", "Chou-rave", "Semis sous abris", "2 lignes de 10 graines en petite barquette avec les blettes"],
-    ["2025-02-23", "Radis rouge", "Semis extérieur", "National 3 (Semailles) - 1 rang au fond à droite à côté des pois mangetout, 1 petit rang potager de droite à gauche à côté des oignons et de l'ail"],
-    ["2025-02-28", "Épinard", "Plantation", "Au fond à gauche. 70% des alvéoles avaient germé, juste cotylédon"],
-    ["2025-02-28", "Hortensia", "Bouturage", "Bouturer le grand hortensia"],
-    ["2025-02-28", "Oignon", "Plantation", "Oignon rouge - 250g de bulbes Aveve : 3 lignes espacées de 10-15cm dans le potager de droite au milieu pour compléter la planche (oignons jaunes plantés à l'automne). 5 échalotes en fin de ligne pour tester"],
-    ["2025-02-28", "Jardin", "Plantation", "Rhubarbe achetée chez Aveve en racine nue, mise à côté des autres entre le poirier et le figuier"],
-    ["2025-02-28", "Tomate", "Semis sous abris", "18 bonbon de Gembloux, 20 rose quartz multiflora, 20 noire de Crimée, 20 tigrella bicolore"],
-    ["2025-02-28", "Fenouil", "Semis sous abris", "Fino - une petite barquette avec des graines tous les cm"],
-    ["2025-02-28", "Betterave", "Semis sous abris", "Jaune - petite barquette avec 54 graines"],
-    ["2025-03-04", "Laitue", "Plantation", "Lilloise, grenobloise, reine de Mai - de droite à gauche, une ligne de 14-15 laitues de chaque variété. Potager de gauche, planche de droite"],
-    ["2025-03-05", "Chou de Milan", "Plantation", "6 choux-fleurs précoces achetés chez Aveve le 28 février, plantés dans le potager de gauche au fond avec les épinards"],
-    ["2025-03-08", "Laitue", "Semis sous abris", "4 saisons et rouge grenobloise - le semis précédent n'a permis que 18 laitues, donc relance. Petite barquette avec le nouveau terreau à semis Aveve"],
-    ["2025-03-08", "Blette", "Rempotage", "Orange - 15 pots"],
-    ["2025-03-08", "Laitue", "Rempotage", "18 laitues principalement lilloise et reine de mai. Et 7 choux-raves repiqués"],
-    ["2025-03-08", "Chou-rave", "Semis sous abris", "Nouveau semis car le précédent n'a permis que 7 pots"],
-    ["2025-03-08", "Fenouil", "Semis sous abris", "Nouveau semis car le précédent n'a pas encore levé"],
-    ["2025-03-09", "Tomate", "Semis sous abris", "Tigrella - les 3 autres variétés ont levé avec un bon taux (technique de la bouillotte à 4 reprises) mais aucune tigrella au 11 mars, 3 jours après les autres. J'ai donc semé à nouveau des graines tigrella de 2024 issues de mes tomates, dans un pot 9x9"],
-    ["2025-03-09", "Fleurs", "Plantation", "10 glaïeuls achetés chez Aveve, mis en pot par les enfants"],
-    ["2025-03-15", "Laitue", "Plantation", ""],
-    ["2025-03-22", "Betterave", "Rempotage", "Repiquer les betteraves en pots individuels. Fonte des semis. 16 repiquées, pas sûr qu'elles soient ok"],
-    ["2025-03-22", "Chou-rave", "Rempotage", "16 choux-raves repiquées"],
-    ["2025-03-22", "Fenouil", "Rempotage", "16 fenouils repiqués"],
-    ["2025-03-22", "Chou de Milan", "Plantation", "Choux rouges - pépinière Rodebos, 8 choux"],
-    ["2025-03-22", "Blette", "Plantation", "Orange - 13"],
-    ["2025-03-22", "Laitue", "Semis extérieur", "4 variétés : grenobloise, lilloise, 4 saisons, reine de Mai"],
-    ["2025-03-22", "Poireau d'été", "Plantation", "D'été et d'hiver - depuis les pots à l'intérieur, repiqués en pépinière. 3 petites rangées d'été et 4 rangées d'hiver"],
-    ["2025-03-23", "Jardin", "Plantation", "2 pommiers, 6 kakis et 2 châtaigniers : pommier président van Dievot, pommier Castresse double, cognassiers coing du Portugal x2, champion et Vranja, kakis Saijo x2, Nikitskaya x2, Sharon Pis x2, 2 châtaigniers Marigoule de Ecoflora"],
-    ["2025-03-23", "Tomate", "Rempotage", "15 tomates de chaque variété : bonbon, rose, noire, tigre. Prosper et Ignace ont repiqué les restantes : +16 tomates"],
-    ["2025-03-26", "Jardin", "Semis extérieur", "Semer l'herbe avant une grosse pluie. Pas de grosse pluie en mars. Semé le matin car le terrain était humide. Sac de 6 kg"],
-    ["2025-03-29", "Laitue", "Plantation", "16 laitues dans le potager de droite au fond"],
-    ["2025-03-29", "Fenouil", "Plantation", "16 fenouils potager de droite à gauche"],
-    ["2025-03-29", "Betterave", "Plantation", "16 plants rescapés pas en bonne forme, complétés par un semis extérieur"],
-    ["2025-03-29", "Navet", "Semis extérieur", "Hâtive - une ligne dans le potager de gauche à gauche, avec les betteraves"],
-    ["2025-03-31", "Courgette", "Semis sous abris", "Black beauty superba (Colruyt) - 6 graines, semées avec bouillotte en dessous"],
-    ["2025-03-31", "Concombre", "Semis sous abris", "14 mini concombres Picoline et 8 concombres Tanja"],
-    ["2025-03-31", "Butternut", "Semis sous abris", "Honeynut - 6"],
-    ["2025-03-31", "Basilic", "Semis sous abris", "Basilic de 2022 dans un petit contenant rectangle"],
-    ["2025-03-31", "Potimarron", "Semis sous abris", "Atlantic Giant - 5 graines. Et 10 graines de melon"],
-    ["2025-03-31", "Tomate", "Arrosage", "1/2 litre par bac de 15 godets de 7cm. Tout est bu"],
-    ["2025-04-01", "Chou-rave", "Plantation", "Seulement 2 sur 16 ont survécu, le reste a été grillé"],
-    ["2025-04-05", "Jardin", "Plantation", "3 cerisiers Ecoflora : Early Rivers (mi-juin), bigarreau blanc, griotte Gorsems Kriek (1ère quinzaine de juillet)"],
-    ["2025-04-05", "Jardin", "Arrosage", "Gros arrosage à l'arrosoir du potager"],
-    ["2025-04-06", "Courgette", "Rempotage", "6/6 courgettes, gommette jaune"],
-    ["2025-04-06", "Butternut", "Rempotage", "4/6 courges honeynut (gommette violette), 4/5 potirons Atlantic (gommette orange), 7/10 melons (gommette bleue)"],
-    ["2025-04-06", "Concombre", "Rempotage", "6/8 concombres Tanja (gommette verte), 10/14 concombres mini picolone (pas de gommette)"],
-    ["2025-04-06", "Tomate", "Arrosage", "1L par 15 pots de 7cm"],
-    ["2025-04-10", "Laitue", "Plantation", "+-50 laitues qui étaient en pépinière"],
-    ["2025-04-19", "Laitue", "Récolte", "1ère récolte de petites laitues"],
-    ["2025-04-21", "Tomate", "Plantation", "De gauche à droite : 14 noire de Crimée, 15 bonbon de Gembloux, 15 tigrella bicolore, 15 rose"],
-    ["2025-04-26", "Concombre", "Plantation", "6 concombres Tanja au fond à droite, 10 concombres mini Picolo au fond à gauche (radis et épinards retirés pour planter)"],
-    ["2025-04-26", "Courgette", "Plantation", "5 courgettes vertes au fond à droite, 1 plant de remplacement. Comme il a beaucoup plu, faire des tours le soir pour les limaces"],
-    ["2025-04-26", "Butternut", "Plantation", "4 courges butternut : devant tout à droite, devant milieu du potager de droite, devant tout à gauche et tout à gauche"],
-    ["2025-04-26", "Potimarron", "Plantation", "4 potimarrons Atlantic giant : 2 devant le studio, 1 avec la rhubarbe près du figuier, 1 à l'ancien emplacement du compost près des 3 cerisiers tout au fond. 6 melons plantés ici et là"],
-    ["2025-04-27", "Épinard", "Récolte", "Récolte de l'ensemble des épinards pour 2-3 repas, pour laisser la lumière aux concombres"],
-    ["2025-05-12", "Jardin", "Arrosage", "Mise en place des tuyaux pour arrosage automatique là où il y a les plants de tomates"],
-    ["2025-05-12", "Pois mange-tout", "Récolte", "Première récolte de pois mange-tout, de quoi récolter pour plusieurs repas"],
-  ];
-  useEffect(() => {
-    if (localStorage.getItem("potager-v2-pp4-imported")) return;
-    const newTasks4 = IMPORT4.map(([date, plante, type, commentaire], i) => ({
-      id: `pn${i + 1}`, potagerId: "p1", plante, type, date, statut: "Terminé", commentaire,
-    }));
-    setTasks((ts) => (ts.some((t) => t.id === "pn1") ? ts : [...ts, ...newTasks4]));
-    setMyPlants((ps) => {
-      const names = [...new Set(IMPORT4.map((r) => r[1]))];
-      const missing = names.filter((n) => !ps.some((p) => p.potagerId === "p1" && p.nom === n));
-      return [...ps, ...missing.map((nom) => ({ potagerId: "p1", nom }))];
-    });
-    localStorage.setItem("potager-v2-pp4-imported", "1");
-  }, []);
-
-  // Initialisation des sachets de graines (inventaire). Ne remplit que les
-  // plantes qui n'ont aucun sachet enregistré.
-  const SACHETS_INIT = {
-    "Blette": [{ variete: "Orange sunset (coucher de soleil)", semencier: "Semailles", annee: "2023" }],
-    "Chicorée pain de sucre": [{ variete: "", semencier: "Semailles", annee: "2023" }],
-    "Chou-rave": [{ variete: "Blaril", semencier: "Semailles", annee: "2024" }],
-    "Épinard": [{ variete: "Viroflay", semencier: "Aveve", annee: "2026" }],
-    "Fenouil": [{ variete: "Doux Zefa fino", semencier: "Semailles", annee: "2023" }],
-    "Laitue": [
-      { variete: "Pommée de printemps et d'automne Lilloise", semencier: "Semailles", annee: "2024" },
-      { variete: "À couper Feuilles de Chêne Rouge « Red Salad Bowl »", semencier: "Semailles", annee: "2026" },
-    ],
-    "Mâche": [
-      { variete: "Verte d'Étampe", semencier: "Bakker", annee: "2026" },
-      { variete: "De Comines", semencier: "Semailles", annee: "2026" },
-    ],
-    "Poireau d'été": [{ variete: "Gros long d'été", semencier: "Semailles", annee: "2023" }],
-    "Poireau d'hiver": [
-      { variete: "De Liège", semencier: "Semailles", annee: "2023" },
-      { variete: "De Carentan 2", semencier: "Truffaut", annee: "2025" },
-    ],
-    "Roquette": [{ variete: "", semencier: "", annee: "2020" }],
-    "Concombre": [
-      { variete: "Tanja", semencier: "Semailles", annee: "2024" },
-      { variete: "Tanja", semencier: "Truffaut (Corentin)", annee: "2025" },
-      { variete: "Vert long maraîcher", semencier: "Bakker", annee: "2026" },
-    ],
-    "Butternut": [
-      { variete: "Courge musquée Honeynut", semencier: "Semailles", annee: "2024" },
-      { variete: "Courge musquée Longue de Nice", semencier: "Semailles", annee: "2026" },
-    ],
-    "Courge": [
-      { variete: "Musquée de Provence", semencier: "Bakker", annee: "2026" },
-      { variete: "Pâtisson blanc", semencier: "Bakker", annee: "2026" },
-    ],
-    "Potimarron": [
-      { variete: "Giant Atlantic (potiron)", semencier: "Aveve", annee: "2025" },
-      { variete: "Marina di Chiogga (potiron)", semencier: "Semailles", annee: "2026" },
-      { variete: "Red kuri (Cucurbita maxima)", semencier: "Potimarron d'Antonin", annee: "2025" },
-    ],
-    "Courgette": [{ variete: "", semencier: "Colruyt", annee: "2024" }],
-    "Tomate": [
-      { variete: "Black cherry", semencier: "Reproduction", annee: "2022" },
-      { variete: "Bonbon de Gembloux (résistante au mildiou)", semencier: "Semailles", annee: "2024" },
-      { variete: "Cerise Miel du Mexique", semencier: "Ferme Sainte Marthe", annee: "2025" },
-      { variete: "Noire de Crimée", semencier: "Reproduction", annee: "2022" },
-      { variete: "Poire jaune", semencier: "Reproduction", annee: "2022" },
-      { variete: "Tigrella", semencier: "Reproduction", annee: "2024" },
-    ],
-    "Poivron": [{ variete: "Yolo Wonder", semencier: "La Semence Bio (Corentin)", annee: "2025" }],
-    "Pois mange-tout": [{ variete: "Sweet Horizon", semencier: "Aveve", annee: "2026" }],
-    "Haricots verts": [{ variete: "À rames mangetout beurre Golden Gate", semencier: "Semailles", annee: "2024" }],
-    "Radis rouge": [{ variete: "4 radis (assortiment)", semencier: "", annee: "2023" }],
-    "Betterave": [
-      { variete: "Jaune Golden", semencier: "Semailles", annee: "2024" },
-      { variete: "Rouge Globe de Détroit", semencier: "Semailles", annee: "2026" },
-    ],
-    "Navet": [
-      { variete: "Milano et rave d'Auvergne tardive", semencier: "", annee: "2022" },
-      { variete: "Rouge hâtif à feuille entière", semencier: "", annee: "2022" },
-    ],
-    "Radis noir (d'hiver)": [{ variete: "", semencier: "Ferme Sainte Marthe", annee: "2023" }],
-  };
-  useEffect(() => {
-    if (localStorage.getItem("potager-v2-sachets-init")) return;
-    setSachetsMap((m) => {
-      const merged = { ...m };
-      for (const [key, list] of Object.entries(SACHETS_INIT)) {
-        if (!merged[key] || merged[key].length === 0) merged[key] = list;
-      }
-      return merged;
-    });
-    setMyPlants((ps) => {
-      const missing = Object.keys(SACHETS_INIT).filter((n) => !ps.some((p) => p.potagerId === "p1" && p.nom === n));
-      return [...ps, ...missing.map((nom) => ({ potagerId: "p1", nom }))];
-    });
-    localStorage.setItem("potager-v2-sachets-init", "1");
-  }, []);
-
-  // Migration : Rempotage -> Repiquage ; Germination/Arrosage/Entretien/Taille/Divers/Floraison/Bouturage -> Autre
-  useEffect(() => {
-    if (localStorage.getItem("potager-v2-map2")) return;
-    setTasks((ts) => ts.map((t) => (TYPE_MAP[t.type] ? { ...t, type: TYPE_MAP[t.type] } : t)));
-    localStorage.setItem("potager-v2-map2", "1");
-  }, []);
   useEffect(() => localStorage.setItem("potager-v2-tasks", JSON.stringify(tasks)), [tasks]);
+
+  // Synchronisation cloud optionnelle (inactive tant que FIREBASE_CONFIG est null)
+  const cloud = useCloudSync({ potagers, myPlants, sachetsMap, tasks }, (d) => {
+    if (Array.isArray(d.potagers) && d.potagers.length) setPotagers(d.potagers);
+    if (Array.isArray(d.myPlants)) setMyPlants(d.myPlants);
+    if (d.sachetsMap && typeof d.sachetsMap === "object") setSachetsMap(d.sachetsMap);
+    if (Array.isArray(d.tasks)) setTasks(d.tasks);
+  });
 
   const current = potagers.find((p) => p.id === currentPotager) || potagers[0];
 
@@ -902,7 +381,7 @@ function App() {
         if (d.currentPotager) setCurrentPotager(d.currentPotager);
         if (Array.isArray(d.myPlants)) setMyPlants(d.myPlants);
         if (d.sachetsMap && typeof d.sachetsMap === "object") setSachetsMap(d.sachetsMap);
-        if (Array.isArray(d.tasks)) setTasks(d.tasks);
+        if (Array.isArray(d.tasks)) setTasks(d.tasks.map(normType));
         alert("Sauvegarde importée avec succès.");
       } catch { alert("Fichier illisible : ce n'est pas un JSON valide."); }
     };
@@ -1123,6 +602,7 @@ function App() {
         {potagerForm && (
           <PotagerForm
             potagers={potagers}
+            cloud={cloud}
             currentPotager={currentPotager}
             onExport={exportData}
             onImport={importData}
@@ -1505,7 +985,7 @@ function SachetForm({ plant, sachets, sachetIndex, onSave, onCancel, onDeleteSac
 }
 
 // ---------- Gestion des potagers ----------
-function PotagerForm({ potagers, currentPotager, onAdd, onRename, onDelete, onExport, onImport, onCancel }) {
+function PotagerForm({ potagers, cloud, currentPotager, onAdd, onRename, onDelete, onExport, onImport, onCancel }) {
   const [nom, setNom] = useState("");
   const [editId, setEditId] = useState(null);
   const [editNom, setEditNom] = useState("");
@@ -1583,19 +1063,66 @@ function PotagerForm({ potagers, currentPotager, onAdd, onRename, onDelete, onEx
           <input type="file" accept=".json,application/json" onChange={onImport} className="hidden" />
         </label>
       </div>
+      <CloudSection cloud={cloud} />
     </Modal>
   );
 }
+// ---------- Section « Synchronisation » (dans Mes potagers) ----------
+function CloudSection({ cloud }) {
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  if (!cloud.enabled) return null;
+  const run = async (fn, ok) => {
+    setBusy(true); setMsg("");
+    try { await fn(); if (ok) setMsg(ok); setPw(""); } catch (e) { setMsg(authErr(e)); }
+    setBusy(false);
+  };
+  const label = { loading: "Connexion au service…", syncing: "Synchronisation en cours…", offline: "Service injoignable (hors connexion ?)", error: cloud.error }[cloud.status];
+  const btn = "px-3 py-2 rounded-xl text-sm font-medium shadow-sm active:scale-95 transition disabled:opacity-50";
+  const heure = cloud.last ? cloud.last.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <div className="mt-4 pt-4 border-t border-emerald-100">
+      <div className="text-xs font-semibold text-emerald-700 uppercase tracking-wide mb-2">☁️ Synchronisation</div>
+      {cloud.status === "out" ? (
+        <>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="E-mail" autoComplete="email" className={inputCls} />
+          <input type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="Mot de passe (6 caractères min.)" autoComplete="current-password" className={inputCls} />
+          <div className="flex gap-2 flex-wrap items-center">
+            <button disabled={busy || !email || !pw} onClick={() => run(() => cloud.signIn(email.trim(), pw))} className={btn + " bg-emerald-600 text-white"}>Se connecter</button>
+            <button disabled={busy || !email || !pw} onClick={() => run(() => cloud.signUp(email.trim(), pw))} className={btn + " bg-white border border-emerald-200 text-emerald-800"}>Créer un compte</button>
+            <button disabled={busy || !email} onClick={() => run(() => cloud.reset(email.trim()), "E-mail de réinitialisation envoyé.")} className="text-xs text-emerald-700 underline px-1">Mot de passe oublié</button>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center gap-2">
+          <div className="flex-1 min-w-0 text-sm text-emerald-900">
+            <div className="truncate">{cloud.email}</div>
+            <div className="text-xs text-emerald-700">{cloud.status === "ok" ? `✓ Synchronisé à ${heure}` : label}</div>
+          </div>
+          {cloud.email && <button onClick={() => run(cloud.signOut)} className={btn + " bg-white border border-emerald-200 text-emerald-800"}>Déconnexion</button>}
+        </div>
+      )}
+      {msg && <p className="text-xs text-amber-800 mt-2">{msg}</p>}
+    </div>
+  );
+}
+
 const { useState, useEffect, useMemo, useRef } = React;
 ReactDOM.createRoot(document.getElementById("root")).render(<App />);
 </script>
 <script>
-  // Masquer la note si l'app s'est bien lancée
-  setTimeout(function () {
-    if (document.getElementById("root") && document.getElementById("root").children.length > 0) {
-      var n = document.getElementById("note"); if (n) n.remove();
-    }
-  }, 1500);
+  // Masquer la note dès que l'application est affichée
+  var tries = setInterval(function () {
+    var r = document.getElementById("root");
+    if (r && r.children.length > 0) { var n = document.getElementById("note"); if (n) n.remove(); clearInterval(tries); }
+  }, 300);
+  setTimeout(function () { clearInterval(tries); }, 60000);
+  // Application installable : service worker (cache hors connexion)
+  if ("serviceWorker" in navigator && location.protocol.indexOf("http") === 0) {
+    window.addEventListener("load", function () { navigator.serviceWorker.register("./sw.js").catch(function () {}); });
+  }
 </script>
 </body>
 </html>
