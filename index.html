@@ -420,6 +420,7 @@ function App() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-lime-50 pb-24">
       <div className="max-w-lg mx-auto px-4 pt-6">
+        <StatusPill cloud={cloud} onClick={() => setPotagerForm(true)} />
         {/* ---------- Calendrier ---------- */}
         {view === "calendrier" && (
           <div>
@@ -1074,6 +1075,48 @@ function PotagerForm({ potagers, cloud, currentPotager, onAdd, onRename, onDelet
     </Modal>
   );
 }
+// ---------- Pastille d'état (connexion + réseau) ----------
+function useOnline() {
+  const [on, setOn] = useState(navigator.onLine);
+  useEffect(() => {
+    const up = () => setOn(true), down = () => setOn(false);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return on;
+}
+
+function StatusPill({ cloud, onClick }) {
+  const online = useOnline();
+  const s = !online ? "off" : !cloud.enabled ? "on" : cloud.status;
+  const who = cloud.email ? ` (${cloud.email})` : "";
+  const heure = cloud.last ? cloud.last.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "";
+  const M = {
+    off: ["bg-amber-500", "Hors ligne", "Tes modifications sont gardées sur l'appareil et seront envoyées au retour du réseau."],
+    on: ["bg-emerald-500", "En ligne", "Connecté à internet."],
+    ok: ["bg-emerald-500", "Synchronisé", `Connecté${who}. Dernière synchronisation à ${heure}.`],
+    loading: ["bg-sky-500 animate-pulse", "Synchro…", "Connexion au service en cours."],
+    syncing: ["bg-sky-500 animate-pulse", "Synchro…", `Synchronisation en cours${who}.`],
+    out: ["bg-gray-400", "Non connecté", "Touche pour te connecter et synchroniser tes appareils."],
+    offline: ["bg-amber-500", "Service injoignable", "Le service de synchronisation ne répond pas."],
+    error: ["bg-red-500", "Erreur de synchro", cloud.error || "Erreur de synchronisation."],
+  };
+  const [dot, txt, tip] = M[s] || M.out;
+  return (
+    <div className="flex justify-end mb-2">
+      <button
+        onClick={onClick}
+        title={tip}
+        aria-label={`${txt}. ${tip}`}
+        className="flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-white/70 border border-emerald-200 rounded-full px-2.5 py-1 shadow-sm active:scale-95 transition"
+      >
+        <span className={`w-2 h-2 rounded-full ${dot}`} /> {txt}
+      </button>
+    </div>
+  );
+}
+
 // ---------- Section « Synchronisation » (dans Mes potagers) ----------
 function CloudSection({ cloud }) {
   const [email, setEmail] = useState("");
