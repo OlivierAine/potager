@@ -354,6 +354,23 @@ function App() {
   useEffect(() => localStorage.setItem("potager-v2-current", JSON.stringify(currentPotager)), [currentPotager]);
   useEffect(() => localStorage.setItem("potager-v2-plants", JSON.stringify(myPlants)), [myPlants]);
   useEffect(() => localStorage.setItem("potager-v2-sachets", JSON.stringify(sachetsMap)), [sachetsMap]);
+  // Réparation : un sachet doit être rattaché à un potager (clé "idPotager|plante").
+  // Les clés sans potager (anciennes données) sont rattachées au premier potager.
+  useEffect(() => {
+    const orphelins = Object.keys(sachetsMap).filter((k) => !k.includes("|"));
+    if (!orphelins.length || !potagers.length) return;
+    const pid = potagers[0].id;
+    const m = {};
+    Object.entries(sachetsMap).forEach(([k, list]) => {
+      const key = k.includes("|") ? k : `${pid}|${k}`;
+      m[key] = [...(m[key] || []), ...list];
+    });
+    setSachetsMap(m);
+    setMyPlants((ps) => {
+      const add = orphelins.filter((n) => !ps.some((p) => p.potagerId === pid && p.nom === n)).map((nom) => ({ potagerId: pid, nom }));
+      return add.length ? [...ps, ...add] : ps;
+    });
+  }, [sachetsMap, potagers]);
   const sachetsOf = (nom) => sachetsMap[`${current.id}|${nom}`] || [];
 
   useEffect(() => localStorage.setItem("potager-v2-tasks", JSON.stringify(tasks)), [tasks]);
