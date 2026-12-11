@@ -217,7 +217,7 @@ const FIREBASE_CONFIG = {
   appId: "1:1033087579962:web:6ccd54dbb9ba679ed9c203"
 };
 const FB_URL = "https://www.gstatic.com/firebasejs/10.12.2/";
-const K_UID = "potager-v2-sync-uid", K_EDIT = "potager-v2-edit-at";
+const K_UID = "potager-v2-sync-uid", K_EDIT = "potager-v2-edit-at", K_SEED = "potager-v2-seed-sig";
 const loadScript = (src) => new Promise((ok, ko) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = () => ko(new Error("script")); document.head.appendChild(el); });
 let fbReady = null;
 const getFb = () => fbReady || (fbReady = (async () => {
@@ -236,7 +236,30 @@ const AUTH_ERR = {
   "auth/too-many-requests": "Trop de tentatives, réessaie plus tard.", "permission-denied": "Accès refusé : vérifie les règles Firestore.",
 };
 const authErr = (e) => (e && e.message === "script" ? "Service indisponible : vérifie ta connexion." : AUTH_ERR[e && e.code] || "Erreur : " + ((e && e.message) || "inconnue"));
-const isEmptyData = (d) => d.tasks.length === 0 && d.myPlants.length === 0 && Object.keys(d.sachetsMap).length === 0;
+// « Vide » = aucune donnée utile, ou jeu de départ jamais modifié (la plante Jardin ne compte pas).
+const isEmptyData = (d) =>
+  (d.tasks.length === 0 && d.myPlants.every((p) => p.nom === "Jardin") && Object.keys(d.sachetsMap).length === 0) ||
+  JSON.stringify(d) === localStorage.getItem(K_SEED);
+
+// Premier lancement (aucune donnée enregistrée sur cet appareil) : petit jeu de départ pour découvrir l'application.
+// Il est mémorisé (K_SEED) pour être reconnu tant qu'il n'est pas modifié : se connecter à un compte existant le remplace sans question.
+(function initialiserPremierLancement() {
+  try {
+    const cles = ["potagers", "plants", "sachets", "tasks"].map((k) => "potager-v2-" + k);
+    if (cles.some((k) => localStorage.getItem(k) !== null)) return;
+    const data = {
+      potagers: [{ id: "p1", nom: "Mon potager" }],
+      myPlants: ["Laitue", "Tomate", "Courgette", "Jardin"].map((nom) => ({ potagerId: "p1", nom })),
+      sachetsMap: {},
+      tasks: [{ id: "demo-laitue", potagerId: "p1", statut: "À faire", date: todayISO(), plante: "Laitue", type: "Plantation", commentaire: "" }],
+    };
+    localStorage.setItem("potager-v2-potagers", JSON.stringify(data.potagers));
+    localStorage.setItem("potager-v2-plants", JSON.stringify(data.myPlants));
+    localStorage.setItem("potager-v2-sachets", JSON.stringify(data.sachetsMap));
+    localStorage.setItem("potager-v2-tasks", JSON.stringify(data.tasks));
+    localStorage.setItem(K_SEED, JSON.stringify(data));
+  } catch (e) {}
+})();
 
 // Un seul document par utilisateur (potagers/{uid}) contenant la même sauvegarde JSON que l'export.
 // Le dernier appareil qui modifie gagne ; les modifications faites hors ligne sont envoyées au retour du réseau.
@@ -372,6 +395,14 @@ function App() {
       return add.length ? [...ps, ...add] : ps;
     });
   }, [sachetsMap, potagers]);
+
+  // La plante « Jardin » (plante par défaut / tâches globales) existe dans chaque potager.
+  useEffect(() => {
+    setMyPlants((ps) => {
+      const manquants = potagers.filter((pt) => !ps.some((p) => p.potagerId === pt.id && p.nom === "Jardin"));
+      return manquants.length ? [...ps, ...manquants.map((pt) => ({ potagerId: pt.id, nom: "Jardin" }))] : ps;
+    });
+  }, [potagers, myPlants]);
   const sachetsOf = (nom) => sachetsMap[`${current.id}|${nom}`] || [];
 
   useEffect(() => localStorage.setItem("potager-v2-tasks", JSON.stringify(tasks)), [tasks]);
@@ -986,7 +1017,7 @@ function MyPlants({ myPlants, setMyPlants, potagerId, sachetsOf, onBack, onOpenP
     setMyPlants((ps) => [...ps, { potagerId, nom }]);
     setSearch("");
   };
-  const removePlant = (nom) => setMyPlants((ps) => ps.filter((p) => !(p.potagerId === potagerId && p.nom === nom)));
+  const removePlant = (nom) => nom !== "Jardin" && setMyPlants((ps) => ps.filter((p) => !(p.potagerId === potagerId && p.nom === nom)));
 
   return (
     <div>
@@ -1043,9 +1074,11 @@ function MyPlants({ myPlants, setMyPlants, potagerId, sachetsOf, onBack, onOpenP
                 list.map((sa, i) => <div key={i} className="text-xs text-emerald-700 truncate">{sachetLabel(sa)}</div>)
               )}
             </div>
-            <button onClick={(e) => { e.stopPropagation(); removePlant(p.nom); }} className="text-sm px-2 py-1 rounded-lg bg-red-50 border border-red-200 active:scale-95 transition" title="Retirer">
-              🗑️
-            </button>
+            {p.nom !== "Jardin" && (
+              <button onClick={(e) => { e.stopPropagation(); removePlant(p.nom); }} className="text-sm px-2 py-1 rounded-lg bg-red-50 border border-red-200 active:scale-95 transition" title="Retirer">
+                🗑️
+              </button>
+            )}
           </div>
         );
       })}
