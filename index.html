@@ -65,7 +65,7 @@ const CATALOG = [
   { nom: "Tournesol", emoji: "🌻" },
   { nom: "Betterave", emoji: "🫜" },
   { nom: "Blette", emoji: "🥬" },
-  { nom: "Butternut", emoji: "🎃" },
+  { nom: "Courge Moschata", emoji: "🎃" },
   { nom: "Carotte", emoji: "🥕" },
   { nom: "Céleri", emoji: "🥬" },
   { nom: "Chicorée pain de sucre", emoji: "🥗" },
@@ -77,8 +77,8 @@ const CATALOG = [
   { nom: "Chou Kale", emoji: "🥬" },
   { nom: "Chou-rave", emoji: "🥬" },
   { nom: "Concombre", emoji: "🥒" },
-  { nom: "Courge", emoji: "🎃" },
-  { nom: "Courgette", emoji: "🥒" },
+  { nom: "Courge de Siam", emoji: "🎃" },
+  { nom: "Courge Pepo", emoji: "🥒" },
   { nom: "Gazon", emoji: "🌱" },
   { nom: "Jardin", emoji: "🏡" },
   { nom: "Panais", emoji: "🥕" },
@@ -99,7 +99,7 @@ const CATALOG = [
   { nom: "Melon", emoji: "🍈" },
   { nom: "Pommier", emoji: "🍎" },
   { nom: "Pomme de terre", emoji: "🥔" },
-  { nom: "Potimarron", emoji: "🎃" },
+  { nom: "Courge Maxima", emoji: "🎃" },
   { nom: "Radis noir (d'hiver)", emoji: "🥕" },
   { nom: "Radis rouge", emoji: "🔴" },
   { nom: "Tomate", emoji: "🍅" },
@@ -120,7 +120,7 @@ const FICHES = {
   "Aubergine": "aubergine-culture-recolte-semis",
   "Betterave": "betterave-semer-planter-cultiver",
   "Blette": "poiree-bette-a-carde-blette-plantation-culture-recolte",
-  "Butternut": "courges-semer-planter-cultiver-recolter",
+  "Courge Moschata": "courges-semer-planter-cultiver-recolter",
   "Carotte": "carotte-semer-cultiver-associer-recolter",
   "Céleri": "celeri-rave-celeri-branche-semer-planter-cultiver-potager",
   "Chicorée pain de sucre": "chicoree-semis-culture-et-recolte",
@@ -143,7 +143,7 @@ const FICHES = {
   "Pois mange-tout": "petits-pois-semer-cultiver-recolter",
   "Poireau d'été": "poireaux-semer-planter-cultiver-recolter",
   "Poireau d'hiver": "poireaux-semer-planter-cultiver-recolter",
-  "Potimarron": "potiron-plantation-semis-culture",
+  "Courge Maxima": "potiron-plantation-semis-culture",
   "Radis noir (d'hiver)": "le-radis-semer-cultiver-recolter",
   "Radis rouge": "le-radis-semer-cultiver-recolter",
   "Tomate": "les-tomates-semis-plantation-entretien-et-recolte",
@@ -156,8 +156,10 @@ const pdflink = (nom) =>
 
 // ---------- Images des plantes (planche unique plantes.webp) ----------
 const slugOf = (nom) => nom.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const PLANT_SPRITE = {"ail-blanc":0,"aubergine":1,"basilic":2,"capucine":3,"coriandre":4,"fraisier":5,"hortensia":6,"mais":7,"marguerite-sauvage":8,"poivron":9,"raisin-vigne":10,"rhubarbe":11,"rosier":12,"tournesol":13,"betterave":14,"blette":15,"butternut":16,"carotte":17,"celeri":18,"chicoree-pain-de-sucre":19,"chou-cabus":20,"chou-de-bruxelles":21,"chou-de-milan":22,"chou-fleur":24,"chou-kale":25,"chou-rave":26,"concombre":27,"courge":28,"courgette":29,"gazon":30,"jardin":31,"panais":32,"epinard":33,"fenouil":34,"feve":35,"haricots-verts":36,"laitue":37,"mache":38,"navet":39,"oignon":40,"petit-pois":41,"pois-mange-tout":42,"poireau-d-ete":43,"roquette":44,"poireau-d-hiver":45,"fleurs":46,"melon":47,"pommier":48,"pomme-de-terre":49,"potimarron":50,"radis-noir-d-hiver":51,"radis-rouge":52,"tomate":53};
+const PLANT_SPRITE = {"ail-blanc":0,"aubergine":1,"basilic":2,"capucine":3,"coriandre":4,"fraisier":5,"hortensia":6,"mais":7,"marguerite-sauvage":8,"poivron":9,"raisin-vigne":10,"rhubarbe":11,"rosier":12,"tournesol":13,"betterave":14,"blette":15,"courge-moschata":16,"carotte":17,"celeri":18,"chicoree-pain-de-sucre":19,"chou-cabus":20,"chou-de-bruxelles":21,"chou-de-milan":22,"chou-fleur":24,"chou-kale":25,"chou-rave":26,"concombre":27,"courge-de-siam":28,"courge-pepo":29,"gazon":30,"jardin":31,"panais":32,"epinard":33,"fenouil":34,"feve":35,"haricots-verts":36,"laitue":37,"mache":38,"navet":39,"oignon":40,"petit-pois":41,"pois-mange-tout":42,"poireau-d-ete":43,"roquette":44,"poireau-d-hiver":45,"fleurs":46,"melon":47,"pommier":48,"pomme-de-terre":49,"courge-maxima":50,"radis-noir-d-hiver":51,"radis-rouge":52,"tomate":53};
 const SPRITE_COLS = 9, SPRITE_ROWS = 6;
+// Anciens noms de plantes → nouveaux noms (courges classées par espèce)
+const PLANT_RENAMES = { "Butternut": "Courge Moschata", "Courgette": "Courge Pepo", "Courge": "Courge de Siam", "Potimarron": "Courge Maxima" };
 // Image de la plante ; emoji de secours si elle n'a pas d'image (plante absente de la planche).
 function PlantIcon({ nom, size = 28 }) {
   const i = PLANT_SPRITE[slugOf(nom)];
@@ -249,7 +251,7 @@ const isEmptyData = (d) =>
     if (cles.some((k) => localStorage.getItem(k) !== null)) return;
     const data = {
       potagers: [{ id: "p1", nom: "Mon potager" }],
-      myPlants: ["Laitue", "Tomate", "Courgette", "Jardin"].map((nom) => ({ potagerId: "p1", nom })),
+      myPlants: ["Laitue", "Tomate", "Courge Pepo", "Jardin"].map((nom) => ({ potagerId: "p1", nom })),
       sachetsMap: {},
       tasks: [{ id: "demo-laitue", potagerId: "p1", statut: "À faire", date: todayISO(), plante: "Laitue", type: "Plantation", commentaire: "" }],
     };
@@ -403,6 +405,44 @@ function App() {
       return manquants.length ? [...ps, ...manquants.map((pt) => ({ potagerId: pt.id, nom: "Jardin" }))] : ps;
     });
   }, [potagers, myPlants]);
+
+  // Renomme les anciennes plantes dans les données déjà enregistrées (tâches, plantes, sachets).
+  useEffect(() => {
+    const ren = (n) => PLANT_RENAMES[n] || n;
+    const nomDe = (k) => k.slice(k.indexOf("|") + 1);
+    const aRenommer =
+      tasks.some((t) => PLANT_RENAMES[t.plante]) ||
+      myPlants.some((p) => PLANT_RENAMES[p.nom]) ||
+      Object.keys(sachetsMap).some((k) => PLANT_RENAMES[nomDe(k)]);
+    if (!aRenommer) return;
+    setTasks((ts) => ts.map((t) => (PLANT_RENAMES[t.plante] ? { ...t, plante: PLANT_RENAMES[t.plante] } : t)));
+    setMyPlants((ps) => {
+      const out = [];
+      ps.forEach((p) => {
+        const q = { ...p, nom: ren(p.nom) };
+        if (!out.some((o) => o.potagerId === q.potagerId && o.nom === q.nom)) out.push(q);
+      });
+      return out;
+    });
+    setSachetsMap((m) => {
+      const out = {};
+      Object.entries(m).forEach(([k, list]) => {
+        const i = k.indexOf("|");
+        const key = i < 0 ? ren(k) : k.slice(0, i + 1) + ren(k.slice(i + 1));
+        out[key] = [...(out[key] || []), ...list];
+      });
+      return out;
+    });
+  }, [tasks, myPlants, sachetsMap]);
+
+  // La page d'une plante s'ouvre en haut (pour voir tout de suite les graines).
+  useEffect(() => {
+    if (view === "plante") {
+      window.scrollTo(0, 0);
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  }, [view, plantView]);
   const sachetsOf = (nom) => sachetsMap[`${current.id}|${nom}`] || [];
 
   useEffect(() => localStorage.setItem("potager-v2-tasks", JSON.stringify(tasks)), [tasks]);
